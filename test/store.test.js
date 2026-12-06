@@ -1,0 +1,98 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const { createStore, defaultData } = require('../src/main/store');
+
+function withTempDir(fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mut-store-'));
+  try {
+    fn(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('load on missing file returns defaults', () => {
+  withTempDir((dir) => {
+    const store = createStore(path.join(dir, 'data.json'));
+    assert.deepEqual(store.load(), {
+      settings: { language: 'en', curseforgeApiKey: '' },
+      entries: [],
+      lastCheckedAt: null,
+    });
+  });
+});
+
+test('defaultData returns a fresh object each call', () => {
+  const a = defaultData();
+  a.entries.push({ id: 1 });
+  assert.deepEqual(defaultData().entries, []);
+});
+
+test('save then load round-trips', () => {
+  withTempDir((dir) => {
+    const store = createStore(path.join(dir, 'data.json'));
+    const data = {
+      settings: { language: 'tr', curseforgeApiKey: 'k' },
+      entries: [{ id: 'a' }],
+      lastCheckedAt: '2026-01-01T00:00:00.000Z',
+    };
+    store.save(data);
+    assert.deepEqual(store.load(), data);
+  });
+});
+
+test('save creates missing parent directory and leaves no .tmp', () => {
+  withTempDir((dir) => {
+    const file = path.join(dir, 'nested', 'deeper', 'data.json');
+    const store = createStore(file);
+    store.save(defaultData());
+    assert.ok(fs.existsSync(file));
+    assert.equal(fs.existsSync(file + '.tmp'), false);
+  });
+});
+
+test('corrupt file is backed up to .bak and defaults returned', () => {
+  withTempDir((dir) => {
+    const file = path.join(dir, 'data.json');
+    fs.writeFileSync(file, '{not json');
+    fs.writeFileSync(file + '.bak', 'old backup');
+    const store = createStore(file);
+    assert.deepEqual(store.load(), defaultData());
+    assert.equal(fs.readFileSync(file + '.bak', 'utf8'), '{not json');
+    assert.equal(fs.existsSync(file), false);
+  });
+});
+
+test('missing nested fields are filled from defaults', () => {
+  withTempDir((dir) => {
+    const file = path.join(dir, 'data.json');
+    fs.writeFileSync(file, JSON.stringify({ entries: [{ id: 'x' }] }));
+    const store = createStore(file);
+    assert.deepEqual(store.load(), {
+      settings: { language: 'en', curseforgeApiKey: '' },
+      entries: [{ id: 'x' }],
+      lastCheckedAt: null,
+    });
+
+    fs.writeFileSync(file, JSON.stringify({ settings: { curseforgeApiKey: 'z' }, entries: 'bad' }));
+    const loaded = store.load();
+    assert.deepEqual(loaded.settings, { language: 'en', curseforgeApiKey: 'z' });
+    assert.deepEqual(loaded.entries, []);
+  });
+});
+
+test('non-ENOENT read errors are rethrown', () => {
+  withTempDir((dir) => {
+    // A directory at the file path makes readFileSync fail with EISDIR.
+    const file = path.join(dir, 'data.json');
+    fs.mkdirSync(file);
+    const store = createStore(file);
+    assert.throws(() => store.load(), { code: 'EISDIR' });
+  });
+});
