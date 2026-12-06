@@ -139,3 +139,100 @@ test('search validates source and kind', async () => {
   assert.ok(out.results);
   assert.ok(decodeURIComponent(calls[0]).includes('project_type:mod'));
 });
+
+// ---- Fix round 1: concurrency and validation ----
+
+function deferred() {
+  let resolve;
+  const promise = new Promise((r) => { resolve = r; });
+  return { promise, resolve };
+}
+
+// Fetch that blocks requests for `blockId` until released.
+function blockingFetch(dates, blockId) {
+  const gate = deferred();
+  const started = deferred();
+  const inner = fakeFetch(dates);
+  const fn = async (url, init) => {
+    if (url.includes(`project/${blockId}/`)) {
+      started.resolve();
+      await gate.promise;
+    }
+    return inner(url, init);
+  };
+  fn.gate = gate;
+  fn.started = started.promise;
+  return fn;
+}
+
+test('refreshAll mid-flight does not revert remove, add, or settings changes', async () => {
+  const dates = { a: '2026-01-01T00:00:00Z', b: '2026-02-01T00:00:00Z', c: '2026-03-01T00:00:00Z' };
+  const fetchFn = blockingFetch(dates, 'a');
+  const { handlers, store } = setup(fetchFn);
+  await handlers.addEntry(result('b'));
+  // Seed 'a' directly so adding it does not block on the gate.
+  const seeded = store.load();
+  seeded.entries.push({
+    id: 'modrinth:a', source: 'modrinth', projectId: 'a', name: 'a', kind: 'mod',
+    iconUrl: null, latest: null, error: null, checkedAt: null,
+  });
+  store.save(seeded);
+
+  const refresh = handlers.refreshAll();
+  await fetchFn.started;
+  await handlers.removeEntry('modrinth:b');
+  await handlers.addEntry(result('c'));
+  await handlers.saveSettings({ language: 'tr', curseforgeApiKey: 'newkey' });
+  fetchFn.gate.resolve();
+  const data = await refresh;
+
+  const ids = data.entries.map((e) => e.id).sort();
+  assert.deepEqual(ids, ['modrinth:a', 'modrinth:c']);
+  assert.equal(data.entries.find((e) => e.id === 'modrinth:a').latest.publishedAt, dates.a);
+  assert.deepEqual(data.settings, { language: 'tr', curseforgeApiKey: 'newkey' });
+  assert.equal(data.lastCheckedAt, NOW.toISOString());
+  const persisted = store.load();
+  assert.deepEqual(persisted.entries.map((e) => e.id).sort(), ['modrinth:a', 'modrinth:c']);
+  assert.equal(persisted.settings.curseforgeApiKey, 'newkey');
+});
+
+test('concurrent addEntry calls both persist', async () => {
+  const { handlers, store } = setup(fakeFetch({ a: '2026-01-01T00:00:00Z', b: '2026-02-01T00:00:00Z' }));
+  await Promise.all([handlers.addEntry(result('a')), handlers.addEntry(result('b'))]);
+  assert.deepEqual(store.load().entries.map((e) => e.id).sort(), ['modrinth:a', 'modrinth:b']);
+});
+
+test('addEntry rejects invalid input without throwing or writing', async () => {
+  const { handlers, store, dir } = setup(fakeFetch({}));
+  const file = path.join(dir, 'data.json');
+  for (const bad of [
+    null, 'str', 42, [],
+    { ...result('x'), source: 'evil' },
+    { ...result('x'), name: '   ' },
+    { ...result('x'), projectId: 5 },
+    { ...result('x'), projectId: '' },
+  ]) {
+    const data = await handlers.addEntry(bad);
+    assert.deepEqual(data.entries, []);
+  }
+  assert.equal(fs.existsSync(file), false);
+  assert.deepEqual(store.load().entries, []);
+});
+
+test('addEntry coerces kind, summary, iconUrl', async () => {
+  const { handlers } = setup(fakeFetch({}));
+  const data = await handlers.addEntry({ ...result('x'), kind: 'weird', summary: 7, iconUrl: 9 });
+  assert.equal(data.entries[0].kind, 'mod');
+  assert.equal(data.entries[0].iconUrl, null);
+  const pack = await handlers.addEntry({ ...result('y'), kind: 'modpack', iconUrl: 'https://i/x.png' });
+  const y = pack.entries.find((e) => e.id === 'modrinth:y');
+  assert.equal(y.kind, 'modpack');
+  assert.equal(y.iconUrl, 'https://i/x.png');
+});
+
+test('removeEntry with non-string id returns data without saving', async () => {
+  const { handlers, dir } = setup(fakeFetch({}));
+  const data = await handlers.removeEntry({ id: 1 });
+  assert.deepEqual(data.entries, []);
+  assert.equal(fs.existsSync(path.join(dir, 'data.json')), false);
+});

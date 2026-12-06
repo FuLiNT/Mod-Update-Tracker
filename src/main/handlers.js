@@ -11,15 +11,51 @@ const LANGUAGES = new Set(['en', 'tr']);
  * @param {{store: {load(): any, save(data: any): void}, fetchFn: Function, now: () => Date}} deps
  */
 function createHandlers({ store, fetchFn, now }) {
+  // Promise-chain mutex: serializes every read-modify-write on the store.
+  let tail = Promise.resolve();
+  function withLock(fn) {
+    const run = tail.then(fn);
+    tail = run.catch(() => {});
+    return run;
+  }
+
+  function sortedCopy(data) {
+    return { ...data, entries: tracker.sortEntries(data.entries) };
+  }
+
   function finish(data) {
-    const sorted = { ...data, entries: tracker.sortEntries(data.entries) };
+    const sorted = sortedCopy(data);
     store.save(sorted);
     return sorted;
   }
 
+  // Copy refresh output (latest/error/checkedAt) onto entries that still exist.
+  function mergeRefreshed(entries, refreshed) {
+    const byId = new Map(refreshed.map((e) => [e.id, e]));
+    return entries.map((e) => {
+      const r = byId.get(e.id);
+      return r ? { ...e, latest: r.latest, error: r.error, checkedAt: r.checkedAt } : e;
+    });
+  }
+
+  function sanitizeResult(result) {
+    if (result === null || typeof result !== 'object' || Array.isArray(result)) return null;
+    if (!SOURCES.has(result.source)) return null;
+    const projectId = typeof result.projectId === 'string' ? result.projectId.trim() : '';
+    const name = typeof result.name === 'string' ? result.name.trim() : '';
+    if (!projectId || !name) return null;
+    return {
+      source: result.source,
+      projectId,
+      name,
+      kind: result.kind === 'modpack' ? 'modpack' : 'mod',
+      summary: typeof result.summary === 'string' ? result.summary : '',
+      iconUrl: typeof result.iconUrl === 'string' ? result.iconUrl : null,
+    };
+  }
+
   async function getState() {
-    const data = store.load();
-    return { ...data, entries: tracker.sortEntries(data.entries) };
+    return sortedCopy(store.load());
   }
 
   async function search(query, kind, source) {
@@ -34,32 +70,51 @@ function createHandlers({ store, fetchFn, now }) {
     }
   }
 
-  async function addEntry(result) {
-    const data = store.load();
-    const entry = tracker.entryFromResult(result);
-    if (data.entries.some((e) => e.id === entry.id)) return finish(data);
-    const [refreshed] = await tracker.refreshAll([entry], data.settings, fetchFn, now());
-    return finish({ ...data, entries: [...data.entries, refreshed] });
+  // Runs under the lock: one request, so blocking others briefly is acceptable
+  // and no concurrent change can be lost.
+  function addEntry(result) {
+    return withLock(async () => {
+      const data = store.load();
+      const clean = sanitizeResult(result);
+      if (!clean) return sortedCopy(data);
+      const entry = tracker.entryFromResult(clean);
+      if (data.entries.some((e) => e.id === entry.id)) return sortedCopy(data);
+      const [refreshed] = await tracker.refreshAll([entry], data.settings, fetchFn, now());
+      return finish({ ...data, entries: [...data.entries, refreshed] });
+    });
   }
 
-  async function removeEntry(id) {
-    const data = store.load();
-    return finish({ ...data, entries: data.entries.filter((e) => e.id !== id) });
+  function removeEntry(id) {
+    return withLock(async () => {
+      const data = store.load();
+      if (typeof id !== 'string') return sortedCopy(data);
+      return finish({ ...data, entries: data.entries.filter((e) => e.id !== id) });
+    });
   }
 
   async function refreshAll() {
-    const data = store.load();
+    // Network I/O happens outside the lock; the result is merged into fresh data.
+    const snapshot = await withLock(async () => store.load());
     const stamp = now();
-    const entries = await tracker.refreshAll(data.entries, data.settings, fetchFn, stamp);
-    return finish({ ...data, entries, lastCheckedAt: stamp.toISOString() });
+    const refreshed = await tracker.refreshAll(snapshot.entries, snapshot.settings, fetchFn, stamp);
+    return withLock(async () => {
+      const data = store.load();
+      return finish({
+        ...data,
+        entries: mergeRefreshed(data.entries, refreshed),
+        lastCheckedAt: stamp.toISOString(),
+      });
+    });
   }
 
-  async function saveSettings(settings) {
-    const data = store.load();
-    const input = settings && typeof settings === 'object' ? settings : {};
-    const language = LANGUAGES.has(input.language) ? input.language : 'en';
-    const curseforgeApiKey = typeof input.curseforgeApiKey === 'string' ? input.curseforgeApiKey.trim() : '';
-    return finish({ ...data, settings: { language, curseforgeApiKey } });
+  function saveSettings(settings) {
+    return withLock(async () => {
+      const data = store.load();
+      const input = settings && typeof settings === 'object' ? settings : {};
+      const language = LANGUAGES.has(input.language) ? input.language : 'en';
+      const curseforgeApiKey = typeof input.curseforgeApiKey === 'string' ? input.curseforgeApiKey.trim() : '';
+      return finish({ ...data, settings: { language, curseforgeApiKey } });
+    });
   }
 
   return { getState, search, addEntry, removeEntry, refreshAll, saveSettings };
