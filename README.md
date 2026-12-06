@@ -45,7 +45,7 @@ The code uses `app.getPath('userData')`. Electron names that folder after the `n
 %APPDATA%\mod-update-tracker\tracker-data.json
 ```
 
-To confirm, open `%APPDATA%` in Explorer and look for the folder. The portable build and `npm start` use the same folder (verified for the portable build in this repository on Windows 10). To reset the app, close it and delete that file.
+This location is derived from the code (Electron's `app.getPath('userData')`, the `name` in `package.json`, and no `app.setName` call), so the portable build and `npm start` should use the same folder. To confirm, open `%APPDATA%` in Explorer and look for the folder. The file itself appears only after the first change, such as adding an entry or saving settings. To reset the app, close it and delete that file.
 
 ## How "last update" is defined
 
@@ -57,7 +57,7 @@ The UI is English by default. Turkish can be selected in Settings. The choice is
 
 ## Known limitations
 
-- CurseForge needs an API key and works only for entries that were added while a key was set. Without a key, only Modrinth is available.
+- CurseForge search and refresh both require an API key. Without a key, searching CurseForge returns a "no API key" error. Existing CurseForge entries show a "key missing" error badge on refresh and keep their last known data. Modrinth entries are unaffected.
 - The CurseForge IDs used (game 432, mod class 6, modpack class 4471) come from third-party SDKs and could not be verified live without a key. To verify them, call `GET https://api.curseforge.com/v1/categories?gameId=432&classesOnly=true` with your key in the `x-api-key` header and check the class IDs.
 - No request timeout is set, so a hung connection can leave a refresh waiting.
 - Each entry has exactly one source (Modrinth or CurseForge). The same project on both sites is not merged.
