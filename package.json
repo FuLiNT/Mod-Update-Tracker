@@ -1,0 +1,14 @@
+{
+  "name": "mod-update-tracker",
+  "version": "0.1.0",
+  "description": "Shows when tracked Minecraft mods were last updated.",
+  "main": "src/main/main.js",
+  "scripts": {
+    "test": "node --test test/",
+    "start": "electron ."
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^45.6.1"
+  }
+}
