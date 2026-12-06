@@ -7,6 +7,10 @@ const CHANNELS = Object.freeze({
   removeEntry: 'tracker:removeEntry',
   refreshAll: 'tracker:refreshAll',
   saveSettings: 'tracker:saveSettings',
+  updateEntry: 'tracker:updateEntry',
+  markSeen: 'tracker:markSeen',
+  openUrl: 'tracker:openUrl',
+  exportCsv: 'tracker:exportCsv',
 });
 
 module.exports = { CHANNELS };

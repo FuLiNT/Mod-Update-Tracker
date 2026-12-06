@@ -57,6 +57,34 @@ async function search(query, kind, fetchFn) {
   }));
 }
 
+const HISTORY_LIMIT = 50;
+
+function toRelease(v) {
+  const channel = v.version_type === 'beta' || v.version_type === 'alpha' ? v.version_type : 'release';
+  return {
+    versionName: v.version_number || v.name,
+    publishedAt: v.date_published,
+    gameVersions: Array.isArray(v.game_versions) ? v.game_versions : [],
+    channel,
+  };
+}
+
+/**
+ * Fetch every version of a project, newest first. Versions without a parsable date are skipped.
+ * @param {string} projectId
+ * @param {FetchFn} fetchFn
+ * @returns {Promise<LatestRelease[]>}
+ */
+async function fetchReleases(projectId, fetchFn) {
+  const body = await getJson(`${BASE}/project/${encodeURIComponent(projectId)}/version`, fetchFn);
+  if (!Array.isArray(body)) return [];
+  return body
+    .map((v, index) => ({ v, index, t: Date.parse(v && v.date_published) }))
+    .filter((x) => !Number.isNaN(x.t))
+    .sort((a, b) => b.t - a.t || a.index - b.index)
+    .map((x) => toRelease(x.v));
+}
+
 /**
  * Get the most recently published version of a project.
  * @param {string} projectId
@@ -64,26 +92,31 @@ async function search(query, kind, fetchFn) {
  * @returns {Promise<LatestRelease|null>}
  */
 async function getLatest(projectId, fetchFn) {
-  const body = await getJson(`${BASE}/project/${encodeURIComponent(projectId)}/version`, fetchFn);
-  if (!Array.isArray(body)) return null;
-  let best = null;
-  let bestTime = -Infinity;
-  for (const v of body) {
-    const t = Date.parse(v && v.date_published);
-    if (Number.isNaN(t)) continue;
-    if (t > bestTime) {
-      best = v;
-      bestTime = t;
-    }
-  }
-  if (!best) return null;
-  const channel = best.version_type === 'beta' || best.version_type === 'alpha' ? best.version_type : 'release';
+  const releases = await fetchReleases(projectId, fetchFn);
+  return releases[0] || null;
+}
+
+/**
+ * Latest release, release history, popularity stats and page link of a project.
+ * Stats are optional extras: if only the stats request fails, they are null.
+ * @param {string} projectId
+ * @param {FetchFn} fetchFn
+ * @returns {Promise<{latest: LatestRelease|null, history: LatestRelease[], stats: {downloads: number, followers: number}|null, url: string}>}
+ */
+async function getInfo(projectId, fetchFn) {
+  // Sequential on purpose: keeps the refresh worker pool's request limit honest.
+  const releases = await fetchReleases(projectId, fetchFn);
+  const project = await getJson(`${BASE}/project/${encodeURIComponent(projectId)}`, fetchFn).catch(() => null);
+  const downloads = project && project.downloads;
+  const followers = project && project.followers;
+  const stats =
+    Number.isFinite(downloads) && Number.isFinite(followers) ? { downloads, followers } : null;
   return {
-    versionName: best.version_number || best.name,
-    publishedAt: best.date_published,
-    gameVersions: Array.isArray(best.game_versions) ? best.game_versions : [],
-    channel,
+    latest: releases[0] || null,
+    history: releases.slice(0, HISTORY_LIMIT),
+    stats,
+    url: `https://modrinth.com/project/${encodeURIComponent(projectId)}`,
   };
 }
 
-module.exports = { search, getLatest };
+module.exports = { search, getLatest, getInfo };

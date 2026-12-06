@@ -48,4 +48,17 @@ async function getLatest(source, projectId, settings, fetchFn) {
   return unknownSource(source);
 }
 
-module.exports = { search, getLatest };
+/**
+ * Latest release, history, stats and page link of a project on a source.
+ * @param {string} source 'modrinth' | 'curseforge'
+ * @param {string} projectId
+ * @param {Settings} settings
+ * @param {FetchFn} fetchFn
+ */
+async function getInfo(source, projectId, settings, fetchFn) {
+  if (source === 'modrinth') return modrinth.getInfo(projectId, fetchFn);
+  if (source === 'curseforge') return curseforge.getInfo(projectId, settings && settings.curseforgeApiKey, fetchFn);
+  return unknownSource(source);
+}
+
+module.exports = { search, getLatest, getInfo };

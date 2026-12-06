@@ -2,15 +2,40 @@
 
 const sources = require('./sources');
 const tracker = require('./tracker');
+const { entriesToCsv } = require('./csv');
 
 const SOURCES = new Set(['modrinth', 'curseforge']);
 const LANGUAGES = new Set(['en', 'tr']);
+const THEMES = new Set(['dark', 'light']);
+const STATUSES = new Set(['none', 'queued', 'filmed']);
+const NOTE_LIMIT = 1000;
+const EXTERNAL_HOSTS = new Set(['modrinth.com', 'www.modrinth.com', 'curseforge.com', 'www.curseforge.com']);
+
+/**
+ * Only https links to the two supported sites may be opened in the system browser.
+ * @param {any} url
+ * @returns {boolean}
+ */
+function isAllowedExternalUrl(url) {
+  if (typeof url !== 'string') return false;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && EXTERNAL_HOSTS.has(u.hostname) && !u.username && !u.password;
+  } catch (err) {
+    return false;
+  }
+}
+
+function isNewer(next, prev) {
+  if (!next || !prev) return false;
+  return Date.parse(next.publishedAt) > Date.parse(prev.publishedAt);
+}
 
 /**
  * Build the IPC handler set. Pure of Electron so it can be unit-tested.
- * @param {{store: {load(): any, save(data: any): void}, fetchFn: Function, now: () => Date}} deps
+ * @param {{store: {load(): any, save(data: any): void}, fetchFn: Function, now: () => Date, openExternal?: (url: string) => any}} deps
  */
-function createHandlers({ store, fetchFn, now }) {
+function createHandlers({ store, fetchFn, now, openExternal }) {
   // Promise-chain mutex: serializes every read-modify-write on the store.
   let tail = Promise.resolve();
   function withLock(fn) {
@@ -29,12 +54,23 @@ function createHandlers({ store, fetchFn, now }) {
     return sorted;
   }
 
-  // Copy refresh output (latest/error/checkedAt) onto entries that still exist.
+  // Copy refresh output onto entries that still exist. A strictly newer release than the
+  // one we had flags the entry as new until the user marks it seen.
   function mergeRefreshed(entries, refreshed) {
     const byId = new Map(refreshed.map((e) => [e.id, e]));
     return entries.map((e) => {
       const r = byId.get(e.id);
-      return r ? { ...e, latest: r.latest, error: r.error, checkedAt: r.checkedAt } : e;
+      if (!r) return e;
+      return {
+        ...e,
+        latest: r.latest,
+        history: r.history,
+        stats: r.stats,
+        url: r.url,
+        isNew: e.isNew === true || isNewer(r.latest, e.latest),
+        error: r.error,
+        checkedAt: r.checkedAt,
+      };
     });
   }
 
@@ -113,11 +149,48 @@ function createHandlers({ store, fetchFn, now }) {
       const input = settings && typeof settings === 'object' ? settings : {};
       const language = LANGUAGES.has(input.language) ? input.language : 'en';
       const curseforgeApiKey = typeof input.curseforgeApiKey === 'string' ? input.curseforgeApiKey.trim() : '';
-      return finish({ ...data, settings: { language, curseforgeApiKey } });
+      const theme = THEMES.has(input.theme) ? input.theme : data.settings.theme;
+      const autoRefresh = typeof input.autoRefresh === 'boolean' ? input.autoRefresh : data.settings.autoRefresh;
+      return finish({ ...data, settings: { language, curseforgeApiKey, theme, autoRefresh } });
     });
   }
 
-  return { getState, search, addEntry, removeEntry, refreshAll, saveSettings };
+  // Edits the user-owned fields only; everything else on the entry is left alone.
+  function updateEntry(id, patch) {
+    return withLock(async () => {
+      const data = store.load();
+      if (typeof id !== 'string' || patch === null || typeof patch !== 'object') return sortedCopy(data);
+      const status = STATUSES.has(patch.status) ? patch.status : null;
+      const note = typeof patch.note === 'string' ? patch.note.slice(0, NOTE_LIMIT) : null;
+      const entries = data.entries.map((e) => {
+        if (e.id !== id) return e;
+        return { ...e, status: status === null ? e.status : status, note: note === null ? e.note : note };
+      });
+      return finish({ ...data, entries });
+    });
+  }
+
+  // id 'all' clears the flag on every entry.
+  function markSeen(id) {
+    return withLock(async () => {
+      const data = store.load();
+      if (typeof id !== 'string') return sortedCopy(data);
+      const entries = data.entries.map((e) => (id === 'all' || e.id === id ? { ...e, isNew: false } : e));
+      return finish({ ...data, entries });
+    });
+  }
+
+  async function openUrl(url) {
+    if (!isAllowedExternalUrl(url) || typeof openExternal !== 'function') return false;
+    await openExternal(url);
+    return true;
+  }
+
+  async function buildCsv() {
+    return entriesToCsv(store.load().entries);
+  }
+
+  return { getState, search, addEntry, removeEntry, refreshAll, saveSettings, updateEntry, markSeen, openUrl, buildCsv };
 }
 
-module.exports = { createHandlers };
+module.exports = { createHandlers, isAllowedExternalUrl };

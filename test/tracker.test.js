@@ -84,17 +84,17 @@ test('failing entry does not stop others and keeps previous latest', async () =>
   assert.equal(out[1].id, 'modrinth:good');
 });
 
-test('non-Error throw from getLatest becomes UNKNOWN', async () => {
-  // The real clients wrap fetch rejections as NETWORK, so stub getLatest itself.
-  const orig = sources.getLatest;
-  sources.getLatest = async () => {
+test('non-Error throw from getInfo becomes UNKNOWN', async () => {
+  // The real clients wrap fetch rejections as NETWORK, so stub getInfo itself.
+  const orig = sources.getInfo;
+  sources.getInfo = async () => {
     throw 'just a string';
   };
   try {
     const out = await refreshAll([entry('modrinth', 'a')], KEY, async () => ok([]), NOW);
     assert.equal(out[0].error, 'UNKNOWN');
   } finally {
-    sources.getLatest = orig;
+    sources.getInfo = orig;
   }
 });
 
@@ -182,7 +182,8 @@ test('entryFromResult builds tracked entry', () => {
   const r = { source: 'modrinth', projectId: 'P1', name: 'Create', kind: 'mod', summary: 's', iconUrl: 'u' };
   assert.deepEqual(entryFromResult(r), {
     id: 'modrinth:P1', source: 'modrinth', projectId: 'P1', name: 'Create', kind: 'mod',
-    iconUrl: 'u', latest: null, error: null, checkedAt: null,
+    iconUrl: 'u', latest: null, history: [], stats: null, url: null, isNew: false,
+    status: 'none', note: '', error: null, checkedAt: null,
   });
 });
 

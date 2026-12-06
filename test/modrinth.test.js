@@ -112,3 +112,62 @@ test('getJson: TimeoutError while reading body maps to NETWORK, SyntaxError to U
   await assert.rejects(getLatest('P', mk(timeout)), { code: 'NETWORK' });
   await assert.rejects(getLatest('P', mk(new SyntaxError('bad'))), { code: 'UNKNOWN' });
 });
+
+const { getInfo } = require('../src/main/sources/modrinth');
+
+function routedFetch(routes) {
+  const calls = [];
+  const fn = async (url) => {
+    calls.push(url);
+    const key = Object.keys(routes).find((k) => url.endsWith(k));
+    const r = routes[key];
+    if (r instanceof Error) throw r;
+    return { ok: true, status: 200, json: async () => r };
+  };
+  fn.calls = calls;
+  return fn;
+}
+
+const infoVersions = [
+  { version_number: '1.0', date_published: '2026-01-01T00:00:00Z', version_type: 'release', game_versions: ['1.20.1'] },
+  { version_number: '2.0', date_published: '2026-03-01T00:00:00Z', version_type: 'beta', game_versions: ['1.21'] },
+  { version_number: 'x', date_published: 'garbage', game_versions: [] },
+];
+
+test('getInfo returns history newest first, stats and page link', async () => {
+  const f = routedFetch({ '/project/p%2Fq/version': infoVersions, '/project/p%2Fq': { downloads: 10, followers: 3 } });
+  const info = await getInfo('p/q', f);
+  assert.deepEqual(info.history.map((r) => r.versionName), ['2.0', '1.0']);
+  assert.equal(info.latest.versionName, '2.0');
+  assert.equal(info.latest.channel, 'beta');
+  assert.deepEqual(info.stats, { downloads: 10, followers: 3 });
+  assert.equal(info.url, 'https://modrinth.com/project/p%2Fq');
+  assert.equal(f.calls.length, 2);
+});
+
+test('getInfo caps history at 50 releases', async () => {
+  const many = Array.from({ length: 60 }, (_, i) => ({
+    version_number: String(i), date_published: new Date(Date.UTC(2026, 0, 1 + i)).toISOString(), game_versions: [],
+  }));
+  const info = await getInfo('p', routedFetch({ '/version': many, '/project/p': {} }));
+  assert.equal(info.history.length, 50);
+  assert.equal(info.history[0].versionName, '59');
+});
+
+test('getInfo keeps the releases when only the stats request fails', async () => {
+  const f = routedFetch({ '/project/p/version': infoVersions, '/project/p': new Error('down') });
+  const info = await getInfo('p', f);
+  assert.equal(info.stats, null);
+  assert.equal(info.latest.versionName, '2.0');
+});
+
+test('getInfo rejects when the version request fails', async () => {
+  const f = routedFetch({ '/project/p/version': new Error('down'), '/project/p': {} });
+  await assert.rejects(getInfo('p', f), { code: 'NETWORK' });
+});
+
+test('getInfo with no releases gives null latest and empty history', async () => {
+  const info = await getInfo('p', routedFetch({ '/project/p/version': [], '/project/p': { downloads: 1, followers: 1 } }));
+  assert.equal(info.latest, null);
+  assert.deepEqual(info.history, []);
+});

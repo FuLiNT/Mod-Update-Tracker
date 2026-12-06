@@ -21,8 +21,14 @@
     "forceCodeSigning": false,
     "win": {
       "target": "portable",
-      "signAndEditExecutable": false
-    }
+      "icon": "src/assets/icon.png",
+      "signExecutable": false
+    },
+    "compression": "maximum",
+    "electronLanguages": [
+      "en-US",
+      "tr"
+    ]
   },
   "license": "MIT",
   "devDependencies": {

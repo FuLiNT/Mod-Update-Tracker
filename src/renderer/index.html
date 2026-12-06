@@ -27,6 +27,11 @@
       <button type="button" id="save-settings"></button>
     </div>
     <p id="settings-help" class="help"></p>
+    <div class="settings-grid">
+      <label for="theme-select" id="theme-label"></label>
+      <select id="theme-select"></select>
+      <label class="check"><input id="auto-refresh" type="checkbox"><span id="auto-refresh-label"></span></label>
+    </div>
   </section>
 
   <form id="search-form" class="toolbar">
@@ -50,11 +55,15 @@
     <p id="results-message" class="help" hidden></p>
   </section>
 
-  <nav class="tabs" id="filter-tabs" role="group">
-    <button type="button" class="tab" data-filter="all"></button>
-    <button type="button" class="tab" data-filter="mod"></button>
-    <button type="button" class="tab" data-filter="modpack"></button>
-  </nav>
+  <div class="filters">
+    <nav class="tabs" id="filter-tabs" role="group">
+      <button type="button" class="tab" data-filter="all"></button>
+      <button type="button" class="tab" data-filter="mod"></button>
+      <button type="button" class="tab" data-filter="modpack"></button>
+    </nav>
+    <select id="version-select"></select>
+    <select id="status-select"></select>
+  </div>
 
   <main>
     <p id="empty" class="empty" hidden></p>
@@ -70,13 +79,18 @@
 
   <footer class="app-footer">
     <span id="last-checked"></span>
-    <button type="button" id="refresh-btn" class="primary"></button>
+    <div class="footer-actions">
+      <button type="button" id="mark-seen-btn"></button>
+      <button type="button" id="export-btn"></button>
+      <button type="button" id="refresh-btn" class="primary"></button>
+    </div>
   </footer>
 
   <script src="../shared/locales/en.js"></script>
   <script src="../shared/locales/tr.js"></script>
   <script src="../shared/i18n.js"></script>
   <script src="../shared/relativeTime.js"></script>
+  <script src="../shared/insights.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

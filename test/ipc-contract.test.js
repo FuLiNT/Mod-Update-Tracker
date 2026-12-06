@@ -11,7 +11,8 @@ const read = (name) => fs.readFileSync(path.join(__dirname, '..', 'src', 'main',
 test('channels are frozen and non-empty', () => {
   assert.ok(Object.isFrozen(CHANNELS));
   assert.deepEqual(Object.keys(CHANNELS).sort(), [
-    'addEntry', 'getState', 'refreshAll', 'removeEntry', 'saveSettings', 'search',
+    'addEntry', 'exportCsv', 'getState', 'markSeen', 'openUrl', 'refreshAll', 'removeEntry',
+    'saveSettings', 'search', 'updateEntry',
   ]);
 });
 

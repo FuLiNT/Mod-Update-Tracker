@@ -132,3 +132,39 @@ test('getJson: TimeoutError while reading body maps to NETWORK, SyntaxError to U
   await assert.rejects(cf.getLatest('1', KEY, mk(timeout)), { code: 'NETWORK' });
   await assert.rejects(cf.getLatest('1', KEY, mk(new SyntaxError('bad'))), { code: 'UNKNOWN' });
 });
+
+test('getInfo: history newest first, filtered versions, stats, https page link', async () => {
+  const f = fakeFetch({
+    body: {
+      data: {
+        downloadCount: 5000, thumbsUpCount: 42,
+        links: { websiteUrl: 'https://www.curseforge.com/minecraft/mc-mods/x' },
+        latestFiles: [
+          { displayName: 'old', fileDate: '2026-01-01T00:00:00Z', gameVersions: ['1.20.1', 'Forge'], releaseType: 1 },
+          { displayName: 'new', fileDate: '2026-03-01T00:00:00Z', gameVersions: ['1.21', 'NeoForge'], releaseType: 2 },
+        ],
+      },
+    },
+  });
+  const info = await cf.getInfo('9', KEY, f);
+  assert.deepEqual(info.history.map((r) => r.versionName), ['new', 'old']);
+  assert.deepEqual(info.history[1].gameVersions, ['1.20.1']);
+  assert.equal(info.latest.channel, 'beta');
+  assert.deepEqual(info.stats, { downloads: 5000, likes: 42 });
+  assert.equal(info.url, 'https://www.curseforge.com/minecraft/mc-mods/x');
+  assert.equal(f.calls.length, 1);
+});
+
+test('getInfo: missing stats, non-https link and empty files', async () => {
+  const info = await cf.getInfo('9', KEY, fakeFetch({ body: { data: { links: { websiteUrl: 'http://x' }, latestFiles: [] } } }));
+  assert.equal(info.stats, null);
+  assert.equal(info.url, null);
+  assert.equal(info.latest, null);
+  assert.deepEqual(info.history, []);
+});
+
+test('getInfo: empty apiKey rejects NO_API_KEY without a request', async () => {
+  const f = fakeFetch({ body: {} });
+  await assert.rejects(cf.getInfo('9', ' ', f), { code: 'NO_API_KEY' });
+  assert.equal(f.calls.length, 0);
+});

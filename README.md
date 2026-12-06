@@ -2,6 +2,16 @@
 
 A small Windows desktop app (Electron) that shows when your tracked Minecraft mods and modpacks were last updated. Search Modrinth and CurseForge, add the projects you care about, and see the latest release date, version, Minecraft version and release channel in one table sorted by most recent update (the columns are not clickable). One button refreshes the whole list.
 
+## Features
+
+- **Sorted list** of tracked mods and modpacks with relative times ("3 days ago"; hover for the exact date).
+- **Minecraft version filter:** pick a version to see only entries that have a release for it. The row then shows the newest release built for that version, so you can see when each mod last updated for, say, 1.21.1.
+- **Release history:** open the arrow next to a name to see the latest releases, the average gap between them, and download and follower (or like) counts. Modrinth history covers up to 50 versions. CurseForge only lists a project's most recent files.
+- **New-update marker:** after a refresh, entries with a newer release than before get a "New" badge. Opening an entry's details, or "Mark all as seen", clears it.
+- **Video status and notes:** mark an entry as Queued or Filmed and keep a note. Filter the list by status.
+- **Open project page** (the arrow button on each row; only modrinth.com and curseforge.com links open) and **Export CSV** for the whole list.
+- **Settings:** language (English or Turkish), dark or light theme, and refresh-on-start (on by default).
+
 ## Requirements
 
 - Node.js and npm. Tested with Node v26; any current LTS or newer should also work.
@@ -19,7 +29,7 @@ npm run dist    # build a Windows portable executable
 
 - `npm start` opens the app window.
 - `npm test` runs all tests in `test/` with Node's built-in test runner.
-- `npm run dist` runs `electron-builder --win portable`. It produces a single installer-free executable at `dist/Mod Update Tracker <version>.exe` (and an unpacked copy in `dist/win-unpacked/`). The build is unsigned, so Windows SmartScreen may warn on first launch. The first build downloads Electron and electron-builder tooling, so it needs internet access.
+- `npm run dist` runs `electron-builder --win portable`. It produces a single installer-free executable at `dist/Mod Update Tracker <version>.exe` (and an unpacked copy in `dist/win-unpacked/`). The build is unsigned, so Windows SmartScreen may warn on first launch. The file is about 100 MB because it bundles Electron (Chromium and Node); the build already drops unused Electron language packs and uses maximum compression. The first build downloads Electron and electron-builder tooling, so it needs internet access.
 
 ## CurseForge API key
 
@@ -53,7 +63,7 @@ This location is derived from the code (Electron's `app.getPath('userData')`, th
 
 ## Language
 
-The UI is English by default. Turkish can be selected with the language switch in the app header, next to the title. The choice is remembered.
+The UI is English by default. Turkish can be selected with the language switch in the app header, next to the title. The choice is remembered, as are the theme and refresh-on-start settings.
 
 ## Known limitations
 
@@ -63,4 +73,7 @@ Requests time out after 15 seconds and show a network error.
 - The CurseForge IDs used (game 432, mod class 6, modpack class 4471) come from third-party SDKs and could not be verified live without a key. To verify them, call `GET https://api.curseforge.com/v1/categories?gameId=432&classesOnly=true` with your key in the `x-api-key` header and check the class IDs.
 - Each entry has exactly one source (Modrinth or CurseForge). The same project on both sites is not merged.
 - There are no background checks and no notifications. Refresh manually.
-- The portable build is unsigned and uses the default Electron icon.
+- The portable build is unsigned.
+- Version filtering and history only know the releases the site reports: Modrinth up to 50 versions, CurseForge its latest files. An older build for a version may be missing on CurseForge.
+- The exported CSV is UTF-8 with a byte-order mark so Excel reads Turkish characters. The Minecraft version column joins versions with spaces.
+- Data saved by v0.1 is upgraded automatically on first load; run a refresh to fill in history and stats.

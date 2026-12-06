@@ -5,7 +5,7 @@ const sources = require('./sources');
 /**
  * @typedef {import('./sources').SearchResult} SearchResult
  * @typedef {import('./sources').LatestRelease} LatestRelease
- * @typedef {{id: string, source: string, projectId: string, name: string, kind: 'mod'|'modpack', iconUrl: string|null, latest: LatestRelease|null, error: string|null, checkedAt: string|null}} TrackedEntry
+ * @typedef {{id: string, source: string, projectId: string, name: string, kind: 'mod'|'modpack', iconUrl: string|null, latest: LatestRelease|null, history: LatestRelease[], stats: object|null, url: string|null, isNew: boolean, status: 'none'|'queued'|'filmed', note: string, error: string|null, checkedAt: string|null}} TrackedEntry
  */
 
 const KNOWN_CODES = new Set(['NETWORK', 'NOT_FOUND', 'NO_API_KEY', 'INVALID_KEY', 'RATE_LIMITED', 'UNKNOWN']);
@@ -33,6 +33,12 @@ function entryFromResult(result) {
     kind: result.kind,
     iconUrl: result.iconUrl || null,
     latest: null,
+    history: [],
+    stats: null,
+    url: null,
+    isNew: false,
+    status: 'none',
+    note: '',
     error: null,
     checkedAt: null,
   };
@@ -59,8 +65,16 @@ async function refreshAll(entries, settings, fetchFn, now, concurrency = 4) {
       next += 1;
       const entry = entries[i];
       try {
-        const latest = await sources.getLatest(entry.source, entry.projectId, settings, fetchFn);
-        results[i] = { ...entry, latest, error: null, checkedAt: now.toISOString() };
+        const info = await sources.getInfo(entry.source, entry.projectId, settings, fetchFn);
+        results[i] = {
+          ...entry,
+          latest: info.latest,
+          history: info.history,
+          stats: info.stats,
+          url: info.url || entry.url || null,
+          error: null,
+          checkedAt: now.toISOString(),
+        };
       } catch (err) {
         results[i] = { ...entry, error: codeOf(err) };
       }

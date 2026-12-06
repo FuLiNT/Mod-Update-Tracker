@@ -5,9 +5,24 @@ const path = require('node:path');
 
 function defaultData() {
   return {
-    settings: { language: 'en', curseforgeApiKey: '' },
+    settings: { language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true },
     entries: [],
     lastCheckedAt: null,
+  };
+}
+
+// Fill fields added after v0.1 so older data files keep working.
+function normalizeEntry(entry) {
+  if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) return entry;
+  return {
+    history: [],
+    stats: null,
+    url: null,
+    isNew: false,
+    status: 'none',
+    note: '',
+    ...entry,
+    history: Array.isArray(entry.history) ? entry.history : [],
   };
 }
 
@@ -22,7 +37,7 @@ function mergeWithDefaults(loaded) {
       : {};
   return {
     settings: { ...defaults.settings, ...settings },
-    entries: Array.isArray(loaded.entries) ? loaded.entries : defaults.entries,
+    entries: Array.isArray(loaded.entries) ? loaded.entries.map(normalizeEntry) : defaults.entries,
     lastCheckedAt: loaded.lastCheckedAt === undefined ? defaults.lastCheckedAt : loaded.lastCheckedAt,
   };
 }
@@ -60,4 +75,4 @@ function createStore(filePath) {
   return { load, save };
 }
 
-module.exports = { createStore, defaultData };
+module.exports = { createStore, defaultData, normalizeEntry };

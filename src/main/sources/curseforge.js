@@ -74,6 +74,34 @@ async function search(query, kind, apiKey, fetchFn) {
   }));
 }
 
+const HISTORY_LIMIT = 50;
+
+function toRelease(f) {
+  const channel = f.releaseType === 2 ? 'beta' : f.releaseType === 3 ? 'alpha' : 'release';
+  const versions = Array.isArray(f.gameVersions) ? f.gameVersions : [];
+  return {
+    versionName: f.displayName || f.fileName,
+    publishedAt: f.fileDate,
+    gameVersions: versions.filter((v) => typeof v === 'string' && MC_VERSION.test(v)),
+    channel,
+  };
+}
+
+/**
+ * Files of a mod object, newest first. Files without a parsable date are skipped.
+ * @param {any} mod
+ * @returns {LatestRelease[]}
+ */
+function releasesOf(mod) {
+  const files = mod && mod.latestFiles;
+  if (!Array.isArray(files)) return [];
+  return files
+    .map((f, index) => ({ f, index, t: Date.parse(f && f.fileDate) }))
+    .filter((x) => !Number.isNaN(x.t))
+    .sort((a, b) => b.t - a.t || a.index - b.index)
+    .map((x) => toRelease(x.f));
+}
+
 /**
  * Get the most recently published file of a project.
  * @param {string} projectId
@@ -84,27 +112,31 @@ async function search(query, kind, apiKey, fetchFn) {
 async function getLatest(projectId, apiKey, fetchFn) {
   const key = requireKey(apiKey);
   const body = await getJson(`${BASE}/mods/${encodeURIComponent(projectId)}`, key, fetchFn);
-  const files = body && body.data && body.data.latestFiles;
-  if (!Array.isArray(files)) return null;
-  let best = null;
-  let bestTime = -Infinity;
-  for (const f of files) {
-    const t = Date.parse(f && f.fileDate);
-    if (Number.isNaN(t)) continue;
-    if (t > bestTime) {
-      best = f;
-      bestTime = t;
-    }
-  }
-  if (!best) return null;
-  const channel = best.releaseType === 2 ? 'beta' : best.releaseType === 3 ? 'alpha' : 'release';
-  const versions = Array.isArray(best.gameVersions) ? best.gameVersions : [];
+  return releasesOf(body && body.data)[0] || null;
+}
+
+/**
+ * Latest release, recent file history, popularity stats and page link of a project.
+ * History is limited to the files CurseForge lists as the project's latest files.
+ * @param {string} projectId
+ * @param {string} apiKey
+ * @param {FetchFn} fetchFn
+ * @returns {Promise<{latest: LatestRelease|null, history: LatestRelease[], stats: {downloads: number, likes: number}|null, url: string|null}>}
+ */
+async function getInfo(projectId, apiKey, fetchFn) {
+  const key = requireKey(apiKey);
+  const body = await getJson(`${BASE}/mods/${encodeURIComponent(projectId)}`, key, fetchFn);
+  const mod = body && body.data;
+  const releases = releasesOf(mod);
+  const downloads = mod && mod.downloadCount;
+  const likes = mod && mod.thumbsUpCount;
+  const url = mod && mod.links && mod.links.websiteUrl;
   return {
-    versionName: best.displayName || best.fileName,
-    publishedAt: best.fileDate,
-    gameVersions: versions.filter((v) => typeof v === 'string' && MC_VERSION.test(v)),
-    channel,
+    latest: releases[0] || null,
+    history: releases.slice(0, HISTORY_LIMIT),
+    stats: Number.isFinite(downloads) && Number.isFinite(likes) ? { downloads, likes } : null,
+    url: typeof url === 'string' && url.startsWith('https://') ? url : null,
   };
 }
 
-module.exports = { search, getLatest };
+module.exports = { search, getLatest, getInfo };

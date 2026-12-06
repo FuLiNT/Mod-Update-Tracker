@@ -11,4 +11,8 @@ contextBridge.exposeInMainWorld('api', {
   removeEntry: (id) => ipcRenderer.invoke('tracker:removeEntry', id),
   refreshAll: () => ipcRenderer.invoke('tracker:refreshAll'),
   saveSettings: (settings) => ipcRenderer.invoke('tracker:saveSettings', settings),
+  updateEntry: (id, patch) => ipcRenderer.invoke('tracker:updateEntry', id, patch),
+  markSeen: (id) => ipcRenderer.invoke('tracker:markSeen', id),
+  openUrl: (url) => ipcRenderer.invoke('tracker:openUrl', url),
+  exportCsv: () => ipcRenderer.invoke('tracker:exportCsv'),
 });
