@@ -1,6 +1,6 @@
 # Mod Update Tracker
 
-A small Windows desktop app (Electron) that shows when your tracked Minecraft mods and modpacks were last updated. Search Modrinth and CurseForge, add the projects you care about, and see the latest release date, version, Minecraft version and release channel in one sortable table. One button refreshes the whole list.
+A small Windows desktop app (Electron) that shows when your tracked Minecraft mods and modpacks were last updated. Search Modrinth and CurseForge, add the projects you care about, and see the latest release date, version, Minecraft version and release channel in one table sorted by most recent update (the columns are not clickable). One button refreshes the whole list.
 
 ## Requirements
 
@@ -53,13 +53,14 @@ This location is derived from the code (Electron's `app.getPath('userData')`, th
 
 ## Language
 
-The UI is English by default. Turkish can be selected in Settings. The choice is remembered.
+The UI is English by default. Turkish can be selected with the language switch in the app header, next to the title. The choice is remembered.
 
 ## Known limitations
 
+Requests time out after 15 seconds and show a network error.
+
 - CurseForge search and refresh both require an API key. Without a key, searching CurseForge returns a "no API key" error. Existing CurseForge entries show a "key missing" error badge on refresh and keep their last known data. Modrinth entries are unaffected.
 - The CurseForge IDs used (game 432, mod class 6, modpack class 4471) come from third-party SDKs and could not be verified live without a key. To verify them, call `GET https://api.curseforge.com/v1/categories?gameId=432&classesOnly=true` with your key in the `x-api-key` header and check the class IDs.
-- No request timeout is set, so a hung connection can leave a refresh waiting.
 - Each entry has exactly one source (Modrinth or CurseForge). The same project on both sites is not merged.
 - There are no background checks and no notifications. Refresh manually.
 - The portable build is unsigned and uses the default Electron icon.

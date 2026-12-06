@@ -44,7 +44,8 @@ async function getJson(url, apiKey, fetchFn) {
   try {
     return await res.json();
   } catch (e) {
-    throw makeError('UNKNOWN', e && e.message);
+    const timedOut = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
+    throw makeError(timedOut ? 'NETWORK' : 'UNKNOWN', e && e.message);
   }
 }
 

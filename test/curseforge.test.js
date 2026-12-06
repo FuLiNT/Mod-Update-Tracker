@@ -124,3 +124,11 @@ test('error mapping', async () => {
   await assert.rejects(cf.getLatest('1', KEY, fakeFetch(new Error('down'))), { code: 'NETWORK' });
   await assert.rejects(cf.getLatest('1', KEY, fakeFetch({ badJson: true })), { code: 'UNKNOWN' });
 });
+
+test('getJson: TimeoutError while reading body maps to NETWORK, SyntaxError to UNKNOWN', async () => {
+  const mk = (err) => async () => ({ ok: true, status: 200, json: async () => { throw err; } });
+  const timeout = new Error('timed out');
+  timeout.name = 'TimeoutError';
+  await assert.rejects(cf.getLatest('1', KEY, mk(timeout)), { code: 'NETWORK' });
+  await assert.rejects(cf.getLatest('1', KEY, mk(new SyntaxError('bad'))), { code: 'UNKNOWN' });
+});

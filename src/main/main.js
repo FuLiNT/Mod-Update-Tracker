@@ -5,6 +5,7 @@ const { app, BrowserWindow, ipcMain } = require('electron');
 const { CHANNELS } = require('./ipcChannels');
 const { createStore } = require('./store');
 const { createHandlers } = require('./handlers');
+const { createFetchWithTimeout } = require('./fetchWithTimeout');
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -27,7 +28,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   const store = createStore(path.join(app.getPath('userData'), 'tracker-data.json'));
-  const handlers = createHandlers({ store, fetchFn: fetch, now: () => new Date() });
+  const handlers = createHandlers({ store, fetchFn: createFetchWithTimeout(), now: () => new Date() });
 
   ipcMain.handle(CHANNELS.getState, (_event, ...args) => handlers.getState(...args));
   ipcMain.handle(CHANNELS.search, (_event, ...args) => handlers.search(...args));

@@ -104,3 +104,11 @@ test('JSON parse failure maps to UNKNOWN', async () => {
   const f = async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad'); } });
   await assert.rejects(getLatest('p', f), { code: 'UNKNOWN' });
 });
+
+test('getJson: TimeoutError while reading body maps to NETWORK, SyntaxError to UNKNOWN', async () => {
+  const mk = (err) => async () => ({ ok: true, status: 200, json: async () => { throw err; } });
+  const timeout = new Error('timed out');
+  timeout.name = 'TimeoutError';
+  await assert.rejects(getLatest('P', mk(timeout)), { code: 'NETWORK' });
+  await assert.rejects(getLatest('P', mk(new SyntaxError('bad'))), { code: 'UNKNOWN' });
+});

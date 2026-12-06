@@ -197,6 +197,7 @@
     const latest = entry.latest;
     if (latest) {
       const when = h('span', 'when', relativeTime(latest.publishedAt, new Date(), lang()));
+      when.dataset.publishedAt = latest.publishedAt;
       const date = new Date(latest.publishedAt);
       if (!Number.isNaN(date.getTime())) when.title = date.toLocaleString(lang());
       updTd.appendChild(when);
@@ -252,6 +253,16 @@
     el.refreshBtn.disabled = state.refreshing;
     el.refreshBtn.classList.toggle('busy', state.refreshing);
     el.refreshBtn.textContent = state.refreshing ? t('refresh.busy') : t('refresh.button');
+  }
+
+  // Refresh only the relative-time texts so inputs, search results and the busy button stay untouched.
+  function tickTimes() {
+    const now = new Date();
+    for (const span of el.rows.querySelectorAll('.when[data-published-at]')) {
+      span.textContent = relativeTime(span.dataset.publishedAt, now, lang());
+    }
+    const at = state.data.lastCheckedAt;
+    if (at) el.lastChecked.textContent = t('refresh.lastChecked', { time: relativeTime(at, now, lang()) });
   }
 
   function render() {
@@ -356,6 +367,7 @@
   async function init() {
     bind();
     render();
+    setInterval(tickTimes, 60000);
     try {
       applyData(await window.api.getState());
     } catch (err) {
