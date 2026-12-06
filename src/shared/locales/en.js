@@ -3,6 +3,10 @@
 const en = {
   'app.title': 'Mod Update Tracker',
   'search.placeholder': 'Search mods and modpacks...',
+  'search.add': 'Add',
+  'search.tracked': 'Tracked',
+  'search.label': 'Search',
+  'refresh.busy': 'Refreshing...',
   'search.button': 'Search',
   'search.noResults': 'No results found.',
   'kind.mod': 'Mod',

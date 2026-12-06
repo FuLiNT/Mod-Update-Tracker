@@ -3,6 +3,10 @@
 const tr = {
   'app.title': 'Mod Güncelleme Takipçisi',
   'search.placeholder': 'Mod ve modpack ara...',
+  'search.add': 'Ekle',
+  'search.tracked': 'Takipte',
+  'search.label': 'Ara',
+  'refresh.busy': 'Yenileniyor...',
   'search.button': 'Ara',
   'search.noResults': 'Sonuç bulunamadı.',
   'kind.mod': 'Mod',

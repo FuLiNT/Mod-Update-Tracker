@@ -3,10 +3,80 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mod Update Tracker</title>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <h1>Mod Update Tracker</h1>
-  <div id="app"></div>
+  <header class="app-header">
+    <h1 id="app-title"></h1>
+    <div class="header-actions">
+      <div class="lang-switch" role="group" id="lang-group">
+        <button type="button" class="lang-btn" data-lang="en">English</button>
+        <button type="button" class="lang-btn" data-lang="tr">Türkçe</button>
+      </div>
+      <button type="button" id="settings-btn" aria-expanded="false" aria-controls="settings-panel"></button>
+    </div>
+  </header>
+
+  <section id="settings-panel" class="panel" hidden>
+    <h2 id="settings-title"></h2>
+    <label for="api-key" id="api-key-label"></label>
+    <div class="row">
+      <input id="api-key" type="password" autocomplete="off" spellcheck="false">
+      <button type="button" id="save-settings"></button>
+    </div>
+    <p id="settings-help" class="help"></p>
+  </section>
+
+  <form id="search-form" class="toolbar">
+    <label class="sr-only" for="search-input" id="search-label"></label>
+    <input id="search-input" type="search" autocomplete="off">
+    <select id="kind-select" aria-label="Type">
+      <option value="mod"></option>
+      <option value="modpack"></option>
+    </select>
+    <select id="source-select" aria-label="Source">
+      <option value="modrinth">Modrinth</option>
+      <option value="curseforge">CurseForge</option>
+    </select>
+    <button type="submit" id="search-btn" class="primary"></button>
+  </form>
+
+  <div id="status" class="status" role="status" aria-live="polite"></div>
+
+  <section id="results-panel" class="panel" hidden>
+    <ul id="results" class="results"></ul>
+    <p id="results-message" class="help" hidden></p>
+  </section>
+
+  <nav class="tabs" id="filter-tabs" role="group">
+    <button type="button" class="tab" data-filter="all"></button>
+    <button type="button" class="tab" data-filter="mod"></button>
+    <button type="button" class="tab" data-filter="modpack"></button>
+  </nav>
+
+  <main>
+    <p id="empty" class="empty" hidden></p>
+    <div class="table-wrap" id="table-wrap">
+      <table>
+        <thead>
+          <tr id="head-row"></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <footer class="app-footer">
+    <span id="last-checked"></span>
+    <button type="button" id="refresh-btn" class="primary"></button>
+  </footer>
+
+  <script src="../shared/locales/en.js"></script>
+  <script src="../shared/locales/tr.js"></script>
+  <script src="../shared/i18n.js"></script>
+  <script src="../shared/relativeTime.js"></script>
+  <script src="renderer.js"></script>
 </body>
 </html>
