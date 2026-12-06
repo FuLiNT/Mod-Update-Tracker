@@ -26,11 +26,12 @@ function unknownSource(source) {
  * @param {'mod'|'modpack'} kind
  * @param {Settings} settings
  * @param {FetchFn} fetchFn
+ * @param {'relevance'|'downloads'|'popular'|'updated'} [sort]
  * @returns {Promise<SearchResult[]>}
  */
-async function search(source, query, kind, settings, fetchFn) {
-  if (source === 'modrinth') return modrinth.search(query, kind, fetchFn);
-  if (source === 'curseforge') return curseforge.search(query, kind, settings && settings.curseforgeApiKey, fetchFn);
+async function search(source, query, kind, settings, fetchFn, sort = 'relevance') {
+  if (source === 'modrinth') return modrinth.search(query, kind, fetchFn, sort);
+  if (source === 'curseforge') return curseforge.search(query, kind, settings && settings.curseforgeApiKey, fetchFn, sort);
   return unknownSource(source);
 }
 

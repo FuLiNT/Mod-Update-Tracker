@@ -67,6 +67,11 @@ const en = {
   'theme.dark': 'Dark',
   'theme.light': 'Light',
   'settings.autoRefresh': 'Refresh the list when the app starts',
+  'sort.label': 'Sort by',
+  'sort.relevance': 'Best match',
+  'sort.downloads': 'Most downloaded',
+  'sort.popular': 'Most popular',
+  'sort.updated': 'Recently updated',
 };
 
 if (typeof module !== 'undefined' && module.exports) {

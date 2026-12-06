@@ -9,6 +9,10 @@ const BASE = 'https://api.curseforge.com/v1';
 const MINECRAFT_GAME_ID = 432;
 const CLASS_ID_MODS = 6;
 const CLASS_ID_MODPACKS = 4471;
+const SEARCH_LIMIT = 20;
+// ModsSearchSortField numbers (docs list 1-12 without names; these come from third-party SDKs):
+// 2 = popularity, 3 = last updated, 6 = total downloads.
+const SORT_FIELD = { downloads: 6, popular: 2, updated: 3 };
 const MC_VERSION = /^\d+\.\d+(\.\d+)?$/;
 
 /**
@@ -55,23 +59,52 @@ async function getJson(url, apiKey, fetchFn) {
  * @param {'mod'|'modpack'} kind
  * @param {string} apiKey
  * @param {FetchFn} fetchFn
+ * @param {'relevance'|'downloads'|'popular'|'updated'} [sort]
  * @returns {Promise<SearchResult[]>}
  */
-async function search(query, kind, apiKey, fetchFn) {
-  if (typeof query !== 'string' || query.trim() === '') return [];
+async function search(query, kind, apiKey, fetchFn, sort = 'relevance') {
+  const text = typeof query === 'string' ? query.trim() : '';
+  const sortField = SORT_FIELD[sort];
+  if (text === '' && !sortField) return [];
   const key = requireKey(apiKey);
   const classId = kind === 'modpack' ? CLASS_ID_MODPACKS : CLASS_ID_MODS;
-  const url = `${BASE}/mods/search?gameId=${MINECRAFT_GAME_ID}&classId=${classId}&searchFilter=${encodeURIComponent(query)}&pageSize=10`;
+  let url = `${BASE}/mods/search?gameId=${MINECRAFT_GAME_ID}&classId=${classId}&pageSize=${SEARCH_LIMIT}`;
+  if (text) url += `&searchFilter=${encodeURIComponent(text)}`;
+  if (sortField) url += `&sortField=${sortField}&sortOrder=desc`;
   const body = await getJson(url, key, fetchFn);
   const hits = Array.isArray(body && body.data) ? body.data : [];
-  return hits.map((h) => ({
+  const results = hits.map((h) => ({
     source: 'curseforge',
     projectId: String(h.id),
     name: h.name,
     kind,
     summary: h.summary || '',
     iconUrl: (h.logo && h.logo.thumbnailUrl) || null,
+    downloads: Number.isFinite(h.downloadCount) ? h.downloadCount : null,
   }));
+  // The API's own order puts projects that merely mention the text above the project
+  // named by it, so for a plain text search float name matches to the top.
+  return sortField ? results : rankByName(text, results);
+}
+
+/**
+ * Stable sort: exact name match, then name starts with, then name contains, then the rest.
+ * @param {string} query
+ * @param {SearchResult[]} results
+ * @returns {SearchResult[]}
+ */
+function rankByName(query, results) {
+  const q = query.toLowerCase();
+  const score = (r) => {
+    const name = String(r.name || '').toLowerCase();
+    if (name === q) return 0;
+    if (name.startsWith(q)) return 1;
+    return name.includes(q) ? 2 : 3;
+  };
+  return results
+    .map((r, index) => ({ r, index, s: score(r) }))
+    .sort((a, b) => a.s - b.s || a.index - b.index)
+    .map((x) => x.r);
 }
 
 const HISTORY_LIMIT = 50;

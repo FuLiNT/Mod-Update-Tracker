@@ -346,3 +346,13 @@ test('buildCsv exports the stored entries', async () => {
   assert.equal(csv.trim().split('\r\n').length, 2);
   assert.ok(csv.includes('a,mod,modrinth,2026-01-01T00:00:00Z,1,1.20,release'));
 });
+
+test('search passes a valid sort through and falls back to relevance', async () => {
+  const urls = [];
+  const fetchFn = async (url) => { urls.push(url); return jsonResponse({ hits: [] }); };
+  const { handlers } = setup(fetchFn);
+  await handlers.search('', 'modpack', 'modrinth', 'downloads');
+  await handlers.search('jei', 'mod', 'modrinth', 'nonsense');
+  assert.ok(urls[0].includes('index=downloads'));
+  assert.ok(urls[1].includes('index=relevance'));
+});

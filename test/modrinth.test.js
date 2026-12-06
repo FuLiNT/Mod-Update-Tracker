@@ -27,11 +27,11 @@ test('search builds URL with facets and User-Agent, maps hits', async () => {
   assert.ok(url.includes('query=create'));
   assert.ok(url.includes('facets='));
   assert.ok(url.includes('project_type%3Amod'));
-  assert.ok(url.includes('limit=10'));
+  assert.ok(url.includes('limit=20'));
   assert.equal(init.headers['User-Agent'], `ModUpdateTracker/${pkg.version} (desktop app)`);
   assert.deepEqual(res, [
-    { source: 'modrinth', projectId: 'P1', name: 'Create', kind: 'mod', summary: 'Gears', iconUrl: 'http://i/x.png' },
-    { source: 'modrinth', projectId: 'P2', name: 'Other', kind: 'mod', summary: 'd', iconUrl: null },
+    { source: 'modrinth', projectId: 'P1', name: 'Create', kind: 'mod', summary: 'Gears', iconUrl: 'http://i/x.png', downloads: null },
+    { source: 'modrinth', projectId: 'P2', name: 'Other', kind: 'mod', summary: 'd', iconUrl: null, downloads: null },
   ]);
 });
 
@@ -170,4 +170,18 @@ test('getInfo with no releases gives null latest and empty history', async () =>
   const info = await getInfo('p', routedFetch({ '/project/p/version': [], '/project/p': { downloads: 1, followers: 1 } }));
   assert.equal(info.latest, null);
   assert.deepEqual(info.history, []);
+});
+
+test('search: sort maps to Modrinth index, and an empty query browses only when sorted', async () => {
+  const f = fakeFetch({ hits: [{ project_id: 'P', title: 'Big', description: '', downloads: 1500 }] });
+  assert.deepEqual(await search('   ', 'modpack', f), []);
+  assert.equal(f.calls.length, 0);
+  const res = await search('', 'modpack', f, 'downloads');
+  assert.ok(f.calls[0].url.includes('index=downloads'));
+  assert.ok(f.calls[0].url.includes('query=&'));
+  assert.equal(res[0].downloads, 1500);
+  await search('x', 'mod', f, 'popular');
+  assert.ok(f.calls[1].url.includes('index=follows'));
+  await search('x', 'mod', f, 'bogus');
+  assert.ok(f.calls[2].url.includes('index=relevance'));
 });

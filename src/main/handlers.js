@@ -6,6 +6,7 @@ const { entriesToCsv } = require('./csv');
 
 const SOURCES = new Set(['modrinth', 'curseforge']);
 const LANGUAGES = new Set(['en', 'tr']);
+const SORTS = new Set(['relevance', 'downloads', 'popular', 'updated']);
 const THEMES = new Set(['dark', 'light']);
 const STATUSES = new Set(['none', 'queued', 'filmed']);
 const NOTE_LIMIT = 1000;
@@ -94,12 +95,13 @@ function createHandlers({ store, fetchFn, now, openExternal }) {
     return sortedCopy(store.load());
   }
 
-  async function search(query, kind, source) {
+  async function search(query, kind, source, sort) {
     if (!SOURCES.has(source)) return { error: 'UNKNOWN' };
+    const safeSort = SORTS.has(sort) ? sort : 'relevance';
     const safeKind = kind === 'modpack' ? 'modpack' : 'mod';
     const { settings } = store.load();
     try {
-      const results = await sources.search(source, query, safeKind, settings, fetchFn);
+      const results = await sources.search(source, query, safeKind, settings, fetchFn, safeSort);
       return { results };
     } catch (err) {
       return { error: (err && err.code) || 'UNKNOWN' };

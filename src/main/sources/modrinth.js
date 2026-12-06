@@ -4,6 +4,8 @@ const { makeError, codeForStatus } = require('./errors');
 const { version } = require('../../../package.json');
 
 const BASE = 'https://api.modrinth.com/v2';
+const SEARCH_LIMIT = 20;
+const INDEX_FOR_SORT = { relevance: 'relevance', downloads: 'downloads', popular: 'follows', updated: 'updated' };
 const HEADERS = { 'User-Agent': `ModUpdateTracker/${version} (desktop app)` };
 
 /**
@@ -39,12 +41,16 @@ async function getJson(url, fetchFn) {
  * @param {string} query
  * @param {'mod'|'modpack'} kind
  * @param {FetchFn} fetchFn
+ * @param {'relevance'|'downloads'|'popular'|'updated'} [sort]
  * @returns {Promise<SearchResult[]>}
  */
-async function search(query, kind, fetchFn) {
-  if (typeof query !== 'string' || query.trim() === '') return [];
+async function search(query, kind, fetchFn, sort = 'relevance') {
+  const text = typeof query === 'string' ? query.trim() : '';
+  const index = INDEX_FOR_SORT[sort] || 'relevance';
+  // Without a sort, an empty query has nothing to rank; with one it lists the top projects.
+  if (text === '' && index === 'relevance') return [];
   const facets = JSON.stringify([[`project_type:${kind}`]]);
-  const url = `${BASE}/search?query=${encodeURIComponent(query)}&facets=${encodeURIComponent(facets)}&limit=10`;
+  const url = `${BASE}/search?query=${encodeURIComponent(text)}&facets=${encodeURIComponent(facets)}&index=${index}&limit=${SEARCH_LIMIT}`;
   const body = await getJson(url, fetchFn);
   const hits = Array.isArray(body && body.hits) ? body.hits : [];
   return hits.map((h) => ({
@@ -54,6 +60,7 @@ async function search(query, kind, fetchFn) {
     kind,
     summary: h.description || '',
     iconUrl: h.icon_url || null,
+    downloads: Number.isFinite(h.downloads) ? h.downloads : null,
   }));
 }
 

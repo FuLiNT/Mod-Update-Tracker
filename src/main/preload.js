@@ -6,7 +6,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
   getState: () => ipcRenderer.invoke('tracker:getState'),
-  search: (query, kind, source) => ipcRenderer.invoke('tracker:search', query, kind, source),
+  search: (query, kind, source, sort) => ipcRenderer.invoke('tracker:search', query, kind, source, sort),
   addEntry: (result) => ipcRenderer.invoke('tracker:addEntry', result),
   removeEntry: (id) => ipcRenderer.invoke('tracker:removeEntry', id),
   refreshAll: () => ipcRenderer.invoke('tracker:refreshAll'),

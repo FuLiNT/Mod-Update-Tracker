@@ -45,6 +45,7 @@
     searchInput: $('search-input'),
     kindSelect: $('kind-select'),
     sourceSelect: $('source-select'),
+    sortSelect: $('sort-select'),
     searchBtn: $('search-btn'),
     status: $('status'),
     resultsPanel: $('results-panel'),
@@ -142,6 +143,12 @@
     el.searchLabel.textContent = t('search.label');
     el.searchInput.placeholder = t('search.placeholder');
     el.searchBtn.textContent = t('search.button');
+    fillSelect(
+      el.sortSelect,
+      ['relevance', 'downloads', 'popular', 'updated'].map((key) => [key, t(`sort.${key}`)]),
+      el.sortSelect.value || 'relevance',
+    );
+    el.sortSelect.setAttribute('aria-label', t('sort.label'));
     el.kindSelect.setAttribute('aria-label', t('column.type'));
     el.sourceSelect.setAttribute('aria-label', t('column.source'));
     el.kindSelect.options[0].textContent = t('kind.mod');
@@ -218,7 +225,9 @@
       li.appendChild(icon(r.iconUrl, r.name));
       const body = h('div', 'result-body');
       body.appendChild(h('div', 'result-name', r.name));
-      body.appendChild(h('div', 'result-summary', r.summary || ''));
+      const summary = r.summary || '';
+      const downloads = Number.isFinite(r.downloads) ? `${t('details.downloads', { count: formatCount(r.downloads) })} · ` : '';
+      body.appendChild(h('div', 'result-summary', downloads + summary));
       li.appendChild(body);
       li.appendChild(h('span', 'badge source', r.source === 'curseforge' ? 'CurseForge' : 'Modrinth'));
       const isTracked = tracked.has(`${r.source}:${r.projectId}`);
@@ -453,10 +462,12 @@
   async function onSearch(event) {
     event.preventDefault();
     const query = el.searchInput.value.trim();
-    if (!query) return;
+    const sort = el.sortSelect.value || 'relevance';
+    // An empty box is allowed when a sort is chosen: it lists the top projects.
+    if (!query && sort === 'relevance') return;
     const seq = ++state.searchSeq;
     try {
-      const res = await window.api.search(query, el.kindSelect.value, el.sourceSelect.value);
+      const res = await window.api.search(query, el.kindSelect.value, el.sourceSelect.value, sort);
       if (seq !== state.searchSeq) return;
       state.results = res && res.error ? String(res.error) : (res && Array.isArray(res.results) ? res.results : []);
       renderResults();

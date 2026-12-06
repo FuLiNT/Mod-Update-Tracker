@@ -67,6 +67,11 @@ const tr = {
   'theme.dark': 'Koyu',
   'theme.light': 'Açık',
   'settings.autoRefresh': 'Uygulama açılınca listeyi yenile',
+  'sort.label': 'Sırala',
+  'sort.relevance': 'En uygun',
+  'sort.downloads': 'En çok indirilen',
+  'sort.popular': 'En popüler',
+  'sort.updated': 'Son güncellenen',
 };
 
 if (typeof module !== 'undefined' && module.exports) {

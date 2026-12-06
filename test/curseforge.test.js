@@ -60,10 +60,10 @@ test('search: URL has constants and encoded query, sends x-api-key, maps hits', 
   assert.ok(url.includes('gameId=432'));
   assert.ok(url.includes('classId=6'));
   assert.ok(url.includes('searchFilter=a%20b%26c'));
-  assert.ok(url.includes('pageSize=10'));
+  assert.ok(url.includes('pageSize=20'));
   assert.equal(init.headers['x-api-key'], KEY);
   assert.deepEqual(out[0], {
-    source: 'curseforge', projectId: '238222', name: 'JEI', kind: 'mod', summary: 'Items', iconUrl: 'http://i/x.png',
+    source: 'curseforge', projectId: '238222', name: 'JEI', kind: 'mod', summary: 'Items', iconUrl: 'http://i/x.png', downloads: null,
   });
   assert.equal(out[1].iconUrl, null);
   assert.equal(out[1].summary, '');
@@ -166,5 +166,35 @@ test('getInfo: missing stats, non-https link and empty files', async () => {
 test('getInfo: empty apiKey rejects NO_API_KEY without a request', async () => {
   const f = fakeFetch({ body: {} });
   await assert.rejects(cf.getInfo('9', ' ', f), { code: 'NO_API_KEY' });
+  assert.equal(f.calls.length, 0);
+});
+
+const hit = (id, name, downloadCount) => ({ id, name, summary: '', downloadCount });
+
+test('search: plain text search floats name matches above mentions, keeping API order otherwise', async () => {
+  const f = fakeFetch({
+    body: { data: [hit(1, 'chainsaw (mention)'), hit(2, 'My RLCraft Remix'), hit(3, 'RLCraft Dregora'), hit(4, 'rlcraft'), hit(5, 'Other')] },
+  });
+  const res = await cf.search('RLCraft', 'modpack', KEY, f);
+  assert.deepEqual(res.map((r) => r.projectId), ['4', '3', '2', '1', '5']);
+  assert.ok(!f.calls[0].url.includes('sortField'));
+});
+
+test('search: sort adds sortField/desc and keeps the API order; empty query browses', async () => {
+  const f = fakeFetch({ body: { data: [hit(1, 'Z', 900), hit(2, 'A', 100)] } });
+  const res = await cf.search('', 'modpack', KEY, f, 'downloads');
+  assert.ok(f.calls[0].url.includes('sortField=6&sortOrder=desc'));
+  assert.ok(!f.calls[0].url.includes('searchFilter'));
+  assert.deepEqual(res.map((r) => r.projectId), ['1', '2']);
+  assert.equal(res[0].downloads, 900);
+  await cf.search('x', 'mod', KEY, f, 'updated');
+  assert.ok(f.calls[1].url.includes('sortField=3'));
+  await cf.search('x', 'mod', KEY, f, 'popular');
+  assert.ok(f.calls[2].url.includes('sortField=2'));
+});
+
+test('search: empty query without a sort makes no request', async () => {
+  const f = fakeFetch({ body: {} });
+  assert.deepEqual(await cf.search('', 'mod', KEY, f), []);
   assert.equal(f.calls.length, 0);
 });
