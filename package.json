@@ -5,10 +5,28 @@
   "main": "src/main/main.js",
   "scripts": {
     "test": "node --test test/",
-    "start": "electron ."
+    "start": "electron .",
+    "dist": "electron-builder --win portable"
+  },
+  "build": {
+    "appId": "com.modupdatetracker.app",
+    "productName": "Mod Update Tracker",
+    "files": [
+      "src/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "forceCodeSigning": false,
+    "win": {
+      "target": "portable",
+      "signAndEditExecutable": false
+    }
   },
   "license": "MIT",
   "devDependencies": {
-    "electron": "^45.6.1"
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
   }
 }
