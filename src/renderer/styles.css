@@ -132,14 +132,15 @@ button.busy { cursor: progress; }
 .tabs { display: flex; gap: 6px; }
 .tab.active { background: var(--accent-dark); border-color: var(--accent); color: #fff; }
 
-.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.table-wrap { position: relative; overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
 table { width: 100%; border-collapse: collapse; min-width: 820px; }
 th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
 th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; }
 tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--panel-2); }
 .name-wrap { display: flex; align-items: center; gap: 10px; }
-.entry-name { font-weight: 600; overflow-wrap: anywhere; }
+.entry-name { font-weight: 600; min-width: 140px; overflow-wrap: break-word; }
+td.version { min-width: 150px; overflow-wrap: anywhere; }
 .update-cell .when { margin-right: 6px; }
 .muted { color: var(--muted); }
 .actions { text-align: right; width: 1%; }
