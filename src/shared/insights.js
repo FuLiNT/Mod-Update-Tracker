@@ -4,6 +4,8 @@
 (function () {
 const RELEASE_VERSION = /^\d+\.\d+(\.\d+)?$/;
 const DAY_MS = 86400000;
+const CHANNEL_RANK = { release: 0, beta: 1, alpha: 2 };
+const SHORT_LIMIT = 36;
 
 /**
  * Compare dotted Minecraft versions numerically ("1.9" < "1.21").
@@ -68,15 +70,14 @@ function supports(entry, version, loader) {
 }
 
 /**
- * Releases published after a date.
- * @param {{latest: any, history?: any[]}} entry
- * @param {string|null} since ISO date
- * @returns {number}
+ * A version name short enough for a table cell: CurseForge names are often whole file names.
+ * @param {string} name
+ * @returns {string}
  */
-function releasesSince(entry, since) {
-  const from = Date.parse(since);
-  if (Number.isNaN(from)) return 0;
-  return releasesOf(entry).filter((r) => Date.parse(r.publishedAt) > from).length;
+function shortVersion(name) {
+  const clean = String(name || '').replace(/\.(jar|zip|mrpack)$/i, '').replace(/[-_ ]?projectid-\d+/i, '');
+  if (clean.length <= SHORT_LIMIT) return clean;
+  return `${clean.slice(0, 22)}…${clean.slice(-(SHORT_LIMIT - 23))}`;
 }
 
 /**
@@ -89,7 +90,10 @@ function availableUpdate(entry) {
   const installed = entry.installed;
   if (!installed) return null;
   const from = Date.parse(installed.publishedAt);
+  // Never suggest a less stable build than the one in use.
+  const limit = CHANNEL_RANK[installed.channel] || 0;
   const hit = releasesOf(entry).find((r) => Date.parse(r.publishedAt) > from
+    && (CHANNEL_RANK[r.channel] || 0) <= limit
     && (installed.gameVersions || []).some((v) => matches(r, v, ''))
     && ((installed.loaders || []).length === 0 || installed.loaders.some((l) => matches(r, '', l))));
   return hit || null;
@@ -144,7 +148,7 @@ function channelCounts(releases) {
   return counts;
 }
 
-const insights = { supports, releasesSince, availableUpdate, compareVersions, releaseForVersion, collectVersions, averageGapDays, channelCounts };
+const insights = { supports, shortVersion, availableUpdate, compareVersions, releaseForVersion, collectVersions, averageGapDays, channelCounts };
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = insights;

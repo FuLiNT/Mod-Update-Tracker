@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage, shell, Tray,
+  app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell, Tray,
 } = require('electron');
 const { CHANNELS, CHANGED_EVENT } = require('./ipcChannels');
 const { createStore } = require('./store');
@@ -14,6 +14,9 @@ const { t } = require('../shared/i18n');
 
 const ICON = path.join(__dirname, '..', 'assets', 'icon.png');
 const MAX_LIST_BYTES = 5 * 1024 * 1024;
+const DOWNLOAD_TIMEOUT_MS = 5 * 60 * 1000;
+// Passed by the Windows login item, so a start at sign-in stays in the tray.
+const HIDDEN_ARG = '--hidden';
 
 let win = null;
 let tray = null;
@@ -21,8 +24,9 @@ let timer = null;
 let quitting = false;
 let background = false;
 
-function createWindow() {
+function createWindow(show = true) {
   win = new BrowserWindow({
+    show,
     width: 1100,
     height: 700,
     title: 'Mod Update Tracker',
@@ -80,6 +84,7 @@ function start() {
   const handlers = createHandlers({
     store,
     fetchFn: createFetchWithTimeout(),
+    downloadFetch: createFetchWithTimeout(globalThis.fetch, DOWNLOAD_TIMEOUT_MS),
     now: () => new Date(),
     openExternal: (url) => shell.openExternal(url),
   });
@@ -125,6 +130,17 @@ function start() {
     timer = setInterval(() => backgroundCheck().catch(() => {}), settings.checkHours * 3600 * 1000);
   }
 
+  // The portable build unpacks to a temporary folder, so the login item must point at
+  // the .exe the user actually has. Running from source registers nothing.
+  function applyLoginItem(settings) {
+    if (!app.isPackaged) return;
+    app.setLoginItemSettings({
+      openAtLogin: settings.startWithWindows === true,
+      path: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath,
+      args: [HIDDEN_ARG],
+    });
+  }
+
   async function saveTo(defaultPath, extension, content) {
     const options = { defaultPath, filters: [{ name: extension.toUpperCase(), extensions: [extension] }] };
     const { canceled, filePath } = await dialog.showSaveDialog(win, options);
@@ -141,6 +157,7 @@ function start() {
   ipcMain.handle(CHANNELS.saveSettings, async (_event, ...args) => {
     const data = await handlers.saveSettings(...args);
     applyBackground(data.settings);
+    applyLoginItem(data.settings);
     return data;
   });
   ipcMain.handle(CHANNELS.updateEntry, (_event, ...args) => handlers.updateEntry(...args));
@@ -166,17 +183,18 @@ function start() {
       properties: ['openDirectory'], defaultPath: path.join(app.getPath('appData'), '.minecraft', 'mods'),
     });
     if (canceled || !filePaths[0]) return { canceled: true };
-    return handlers.importMods(await hashJars(filePaths[0]));
+    return handlers.importMods(await hashJars(filePaths[0]), filePaths[0]);
   });
   ipcMain.handle(CHANNELS.getChangelog, (_event, ...args) => handlers.getChangelog(...args));
   ipcMain.handle(CHANNELS.getDependencies, (_event, ...args) => handlers.getDependencies(...args));
   ipcMain.handle(CHANNELS.getContents, (_event, ...args) => handlers.getContents(...args));
-  ipcMain.handle(CHANNELS.copyText, (_event, text) => {
-    if (typeof text !== 'string') return false;
-    clipboard.writeText(text.slice(0, 5000));
-    return true;
-  });
+  ipcMain.handle(CHANNELS.installUpdate, (_event, ...args) => handlers.installUpdate(...args));
 
-  handlers.getState().then((data) => applyBackground(data.settings));
-  createWindow();
+  handlers.getState().then((data) => {
+    applyBackground(data.settings);
+    applyLoginItem(data.settings);
+    // Without a tray to live in, a hidden window could not be reached.
+    const hidden = process.argv.includes(HIDDEN_ARG) && data.settings.background === true;
+    createWindow(!hidden);
+  });
 }

@@ -13,7 +13,7 @@ const { hashJars } = require('../src/main/modsFolder');
 const { htmlToText, compatOf } = require('../src/main/sources/text');
 const modrinth = require('../src/main/sources/modrinth');
 const cf = require('../src/main/sources/curseforge');
-const { supports, releasesSince, availableUpdate, releaseForVersion, collectVersions } = require('../src/shared/insights');
+const { supports, availableUpdate, releaseForVersion, collectVersions } = require('../src/shared/insights');
 
 const NOW = new Date('2026-06-01T00:00:00.000Z');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'mut-feat-'));
@@ -78,15 +78,6 @@ test('lists: add, switch, shared membership, remove and delete', async () => {
   assert.equal((await handlers.setActiveList('nope')).activeList, 'main');
 });
 
-test('filmed status records the date and clears it when changed back', async () => {
-  const { handlers } = setup();
-  await handlers.addEntry(result('A'));
-  let data = await handlers.updateEntry('modrinth:A', { status: 'filmed' });
-  assert.equal(data.entries[0].filmedAt, NOW.toISOString());
-  data = await handlers.updateEntry('modrinth:A', { status: 'queued' });
-  assert.equal(data.entries[0].filmedAt, null);
-});
-
 test('changelog, dependencies and modpack contents', async () => {
   const { handlers } = setup();
   await handlers.addEntry(result('A'));
@@ -118,7 +109,7 @@ test('export then import round-trips a list without settings', async () => {
   const first = setup();
   await first.handlers.saveSettings({ language: 'en', curseforgeApiKey: 'SECRET' });
   await first.handlers.addEntry(result('A'));
-  await first.handlers.updateEntry('modrinth:A', { status: 'filmed', note: 'hi' });
+  await first.handlers.updateEntry('modrinth:A', { note: 'hi' });
   const text = await first.handlers.exportList();
   assert.ok(!text.includes('SECRET'));
   const second = setup();
@@ -126,8 +117,6 @@ test('export then import round-trips a list without settings', async () => {
   assert.equal(res.count, 1);
   const [entry] = res.data.entries;
   assert.equal(entry.note, 'hi');
-  assert.equal(entry.status, 'filmed');
-  assert.equal(entry.filmedAt, NOW.toISOString());
   assert.equal(entry.latest.versionName, 'a2');
   assert.deepEqual(await second.handlers.importList('nonsense'), { error: 'BAD_FILE' });
 });
@@ -165,13 +154,14 @@ test('the API key is written encrypted and read back', () => {
   assert.ok(fs.readFileSync(file, 'utf8').includes('zzz'));
 });
 
-test('hashJars hashes only .jar files', async () => {
+test('hashJars reads only .jar files', async () => {
   const dir = tmp();
   fs.writeFileSync(path.join(dir, 'a.jar'), 'abc');
   fs.writeFileSync(path.join(dir, 'b.jar.disabled'), 'abc');
   fs.writeFileSync(path.join(dir, 'c.txt'), 'abc');
   fs.mkdirSync(path.join(dir, 'd.jar'));
-  assert.deepEqual(await hashJars(dir), [{ file: 'a.jar', sha1: crypto.createHash('sha1').update('abc').digest('hex') }]);
+  const out = await hashJars(dir);
+  assert.deepEqual(out.map((f) => [f.file, f.sha1]), [['a.jar', crypto.createHash('sha1').update('abc').digest('hex')]]);
 });
 
 test('htmlToText and compatOf', () => {
@@ -179,7 +169,7 @@ test('htmlToText and compatOf', () => {
   assert.deepEqual(compatOf([{ gameVersions: ['1.21', '24w01a'], loaders: [] }, { gameVersions: ['1.20.1'], loaders: ['forge'] }]), ['1.21|*', '1.20.1|forge']);
 });
 
-test('version, loader, filmed and installed insights', () => {
+test('version, loader and installed insights', () => {
   const r = (publishedAt, gameVersions, loaders) => ({ publishedAt, gameVersions, loaders, versionName: publishedAt });
   const entry = {
     latest: null,
@@ -191,8 +181,6 @@ test('version, loader, filmed and installed insights', () => {
   assert.equal(supports(entry, '1.19.2', 'forge'), true); // known from older releases
   assert.equal(supports(entry, '1.19.2', 'fabric'), false);
   assert.ok(collectVersions([entry]).includes('1.19.2'));
-  assert.equal(releasesSince(entry, '2026-01-15'), 2);
-  assert.equal(releasesSince(entry, null), 0);
   const installed = { publishedAt: '2026-01-15', gameVersions: ['1.21'], loaders: ['fabric'] };
   assert.equal(availableUpdate({ ...entry, installed }).versionName, '2026-02-01');
   assert.equal(availableUpdate({ ...entry, installed: { ...installed, publishedAt: '2026-02-01' } }), null);

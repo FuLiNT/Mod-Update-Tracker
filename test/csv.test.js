@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { entriesToCsv } = require('../src/main/csv');
 
-const HEADER = 'Name,Type,Source,Last update,Version,Minecraft versions,Channel,Downloads,Status,Note,URL';
+const HEADER = 'Name,Type,Source,Last update,Version,Minecraft versions,Channel,Downloads,Note,URL';
 
 test('header only for an empty list, CRLF endings', () => {
   assert.equal(entriesToCsv([]), `${HEADER}\r\n`);
@@ -14,14 +14,14 @@ test('writes one row per entry', () => {
   const csv = entriesToCsv([{
     name: 'Create', kind: 'mod', source: 'modrinth',
     latest: { publishedAt: '2026-04-21T00:00:00Z', versionName: '6.0.10', gameVersions: ['1.21.1', '1.21'], channel: 'release' },
-    stats: { downloads: 1234 }, status: 'queued', note: 'film soon', url: 'https://modrinth.com/project/x',
+    stats: { downloads: 1234 }, note: 'film soon', url: 'https://modrinth.com/project/x',
   }]);
-  assert.equal(csv.split('\r\n')[1], 'Create,mod,modrinth,2026-04-21T00:00:00Z,6.0.10,1.21.1 1.21,release,1234,queued,film soon,https://modrinth.com/project/x');
+  assert.equal(csv.split('\r\n')[1], 'Create,mod,modrinth,2026-04-21T00:00:00Z,6.0.10,1.21.1 1.21,release,1234,film soon,https://modrinth.com/project/x');
 });
 
 test('entries without data produce empty cells', () => {
   const row = entriesToCsv([{ name: 'X', kind: 'modpack', source: 'curseforge', latest: null }]).split('\r\n')[1];
-  assert.equal(row, 'X,modpack,curseforge,,,,,,none,,');
+  assert.equal(row, 'X,modpack,curseforge,,,,,,,');
 });
 
 test('quotes commas, quotes and newlines', () => {

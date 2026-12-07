@@ -109,6 +109,19 @@ async function getLatest(projectId, fetchFn) {
   return releases[0] || null;
 }
 
+// The newest releases, plus the newest stable build of every Minecraft version and loader
+// that would fall outside them: projects that publish many betas would otherwise lose
+// the stable update of an installed mod.
+function trimHistory(releases) {
+  const seen = new Set();
+  return releases.filter((r, index) => {
+    if (r.channel !== 'release') return index < HISTORY_LIMIT;
+    const fresh = compatOf([r]).filter((pair) => !seen.has(pair));
+    for (const pair of fresh) seen.add(pair);
+    return index < HISTORY_LIMIT || fresh.length > 0;
+  });
+}
+
 /**
  * Latest release, release history, popularity stats and page link of a project.
  * Stats are optional extras: if only the stats request fails, they are null.
@@ -126,7 +139,7 @@ async function getInfo(projectId, fetchFn) {
     Number.isFinite(downloads) && Number.isFinite(followers) ? { downloads, followers } : null;
   return {
     latest: releases[0] || null,
-    history: releases.slice(0, HISTORY_LIMIT),
+    history: trimHistory(releases),
     compat: compatOf(releases),
     stats,
     url: `https://modrinth.com/project/${encodeURIComponent(projectId)}`,
@@ -210,10 +223,24 @@ async function lookupHashes(hashes, fetchFn) {
         publishedAt: r.publishedAt,
         gameVersions: r.gameVersions,
         loaders: r.loaders,
+        channel: r.channel,
       });
     }
   }
   return found;
 }
 
-module.exports = { search, getLatest, getInfo, getChangelog, getProjects, getContents, lookupHashes };
+/**
+ * The main file of one version.
+ * @param {string} versionId
+ * @param {FetchFn} fetchFn
+ * @returns {Promise<{url: string|null, fileName: string|null, sha1: string|null}>}
+ */
+async function getDownload(versionId, fetchFn) {
+  const body = await getJson(`${BASE}/version/${encodeURIComponent(versionId)}`, fetchFn);
+  const files = Array.isArray(body && body.files) ? body.files : [];
+  const file = files.find((f) => f && f.primary) || files[0] || {};
+  return { url: file.url || null, fileName: file.filename || null, sha1: (file.hashes && file.hashes.sha1) || null };
+}
+
+module.exports = { search, getLatest, getInfo, getChangelog, getProjects, getContents, lookupHashes, getDownload };

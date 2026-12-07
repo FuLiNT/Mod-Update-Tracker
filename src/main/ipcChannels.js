@@ -20,7 +20,7 @@ const CHANNELS = Object.freeze({
   getChangelog: 'tracker:getChangelog',
   getDependencies: 'tracker:getDependencies',
   getContents: 'tracker:getContents',
-  copyText: 'tracker:copyText',
+  installUpdate: 'tracker:installUpdate',
 });
 
 // Main -> renderer notice that stored data changed (background check).

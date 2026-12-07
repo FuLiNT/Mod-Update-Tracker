@@ -5,6 +5,9 @@ const tracker = require('./tracker');
 const { entriesToCsv } = require('./csv');
 const { serializeList, parseList } = require('./share');
 const modrinth = require('./sources/modrinth');
+const curseforge = require('./sources/curseforge');
+const updater = require('./updater');
+const { availableUpdate } = require('../shared/insights');
 
 const SOURCES = new Set(['modrinth', 'curseforge']);
 const LANGUAGES = new Set(['en', 'tr']);
@@ -14,7 +17,6 @@ const MAX_OFFSET = 5000;
 const CHECK_HOURS = new Set([1, 3, 6, 12, 24]);
 const LIST_NAME_LIMIT = 40;
 const THEMES = new Set(['dark', 'light']);
-const STATUSES = new Set(['none', 'queued', 'filmed']);
 const NOTE_LIMIT = 1000;
 const EXTERNAL_HOSTS = new Set(['modrinth.com', 'www.modrinth.com', 'curseforge.com', 'www.curseforge.com']);
 
@@ -40,9 +42,9 @@ function isNewer(next, prev) {
 
 /**
  * Build the IPC handler set. Pure of Electron so it can be unit-tested.
- * @param {{store: {load(): any, save(data: any): void}, fetchFn: Function, now: () => Date, openExternal?: (url: string) => any}} deps
+ * @param {{store: {load(): any, save(data: any): void}, fetchFn: Function, downloadFetch?: Function, now: () => Date, openExternal?: (url: string) => any}} deps
  */
-function createHandlers({ store, fetchFn, now, openExternal }) {
+function createHandlers({ store, fetchFn, downloadFetch = fetchFn, now, openExternal }) {
   // Promise-chain mutex: serializes every read-modify-write on the store.
   let tail = Promise.resolve();
   function withLock(fn) {
@@ -172,9 +174,10 @@ function createHandlers({ store, fetchFn, now, openExternal }) {
       const autoRefresh = typeof input.autoRefresh === 'boolean' ? input.autoRefresh : data.settings.autoRefresh;
       const background = typeof input.background === 'boolean' ? input.background : data.settings.background;
       const checkHours = CHECK_HOURS.has(input.checkHours) ? input.checkHours : data.settings.checkHours;
+      const startWithWindows = typeof input.startWithWindows === 'boolean' ? input.startWithWindows : data.settings.startWithWindows;
       return finish({
         ...data,
-        settings: { language, curseforgeApiKey, theme, autoRefresh, background, checkHours },
+        settings: { language, curseforgeApiKey, theme, autoRefresh, background, checkHours, startWithWindows },
       });
     });
   }
@@ -184,15 +187,9 @@ function createHandlers({ store, fetchFn, now, openExternal }) {
     return withLock(async () => {
       const data = store.load();
       if (typeof id !== 'string' || patch === null || typeof patch !== 'object') return sortedCopy(data);
-      const status = STATUSES.has(patch.status) ? patch.status : null;
-      const note = typeof patch.note === 'string' ? patch.note.slice(0, NOTE_LIMIT) : null;
-      const entries = data.entries.map((e) => {
-        if (e.id !== id) return e;
-        const next = status === null ? e.status : status;
-        // Remember when it was filmed, to count the releases that came after.
-        const filmedAt = next !== 'filmed' ? null : e.status === 'filmed' && e.filmedAt ? e.filmedAt : now().toISOString();
-        return { ...e, status: next, note: note === null ? e.note : note, filmedAt };
-      });
+      if (typeof patch.note !== 'string') return sortedCopy(data);
+      const note = patch.note.slice(0, NOTE_LIMIT);
+      const entries = data.entries.map((e) => (e.id === id ? { ...e, note } : e));
       return finish({ ...data, entries });
     });
   }
@@ -252,7 +249,7 @@ function createHandlers({ store, fetchFn, now, openExternal }) {
   }
 
   // Add many projects to the active list at once. `patches` may carry fields to set on
-  // each entry (note, status, installed, ...). New ones are fetched outside the lock.
+  // each entry (note, installed). New ones are fetched outside the lock.
   async function addMany(items) {
     const { addedIds } = await withLock(async () => {
       const data = store.load();
@@ -291,41 +288,90 @@ function createHandlers({ store, fetchFn, now, openExternal }) {
   async function importList(text) {
     const parsed = parseList(text);
     if (!parsed) return { error: 'BAD_FILE' };
-    const items = parsed.items.map(({ source, projectId, name, kind, status, note, filmedAt }) => ({
+    const items = parsed.items.map(({ source, projectId, name, kind, note }) => ({
       result: { source, projectId, name, kind, iconUrl: null },
-      patch: { status, note, filmedAt },
+      patch: { note },
     }));
     return { data: await addMany(items), count: items.length };
   }
 
   /**
-   * Add the mods found in a folder. Only files Modrinth recognises can be identified.
-   * @param {{file: string, sha1: string}[]} files
+   * Add the mods found in a folder. Files are looked up on Modrinth first; the rest on
+   * CurseForge when an API key is set.
+   * @param {{file: string, sha1: string, fingerprint: number}[]} files
+   * @param {string} dir the folder, remembered so updates can be installed into it
    */
-  async function importMods(files) {
+  async function importMods(files, dir) {
     try {
-      const found = await modrinth.lookupHashes(files.map((f) => f.sha1), fetchFn);
-      const versions = Array.from(found.values());
-      const projects = await modrinth.getProjects(Array.from(new Set(versions.map((v) => v.projectId))), fetchFn);
-      const byId = new Map(projects.map((p) => [p.projectId, p]));
       const items = [];
-      for (const v of versions) {
-        const p = byId.get(v.projectId);
-        if (!p) continue;
-        items.push({
-          result: { source: 'modrinth', ...p },
-          patch: {
-            installed: {
-              versionName: v.versionName, publishedAt: v.publishedAt, gameVersions: v.gameVersions, loaders: v.loaders,
-            },
-          },
-        });
+      const recognised = new Set();
+      const collect = (source, matches, projects) => {
+        const byId = new Map(projects.map((p) => [p.projectId, p]));
+        for (const { file, match } of matches) {
+          const project = byId.get(match.projectId);
+          if (!project) continue;
+          recognised.add(file);
+          const { versionName, publishedAt, gameVersions, loaders, channel } = match;
+          items.push({
+            result: { source, ...project },
+            patch: { installed: { versionName, publishedAt, gameVersions, loaders, channel, file, dir } },
+          });
+        }
+      };
+      const idsOf = (matches) => Array.from(new Set(matches.map((m) => m.match.projectId)));
+
+      const bySha = await modrinth.lookupHashes(files.map((f) => f.sha1), fetchFn);
+      const onModrinth = files.filter((f) => bySha.has(f.sha1)).map((f) => ({ file: f.file, match: bySha.get(f.sha1) }));
+      collect('modrinth', onModrinth, await modrinth.getProjects(idsOf(onModrinth), fetchFn));
+
+      // CurseForge is a bonus: without a key, or if it fails, the Modrinth results stand.
+      const rest = files.filter((f) => !bySha.has(f.sha1));
+      const { curseforgeApiKey } = store.load().settings;
+      let curseforgeError = null;
+      if (rest.length && curseforgeApiKey) {
+        try {
+          const byPrint = await curseforge.matchFingerprints(rest.map((f) => f.fingerprint), curseforgeApiKey, fetchFn);
+          const matches = rest.filter((f) => byPrint.has(f.fingerprint)).map((f) => ({ file: f.file, match: byPrint.get(f.fingerprint) }));
+          if (matches.length) collect('curseforge', matches, await curseforge.getProjects(idsOf(matches), curseforgeApiKey, fetchFn));
+        } catch (err) {
+          curseforgeError = (err && err.code) || 'UNKNOWN';
+        }
       }
-      const unknown = files.filter((f) => !found.has(f.sha1)).map((f) => f.file);
-      return { data: await addMany(items), total: files.length, found: files.length - unknown.length, unknown };
+
+      const unknown = files.filter((f) => !recognised.has(f.file)).map((f) => f.file);
+      return { data: await addMany(items), total: files.length, found: files.length - unknown.length, unknown, curseforgeError };
     } catch (err) {
       return { error: (err && err.code) || 'UNKNOWN' };
     }
+  }
+
+  // Download the newer build of an imported mod into its folder. Everything comes from
+  // stored data; the renderer only names the entry.
+  let installing = Promise.resolve();
+  function installUpdate(entryId) {
+    const run = installing.then(() => guarded(async () => {
+      const data = store.load();
+      const entry = findEntry(data, entryId);
+      const installed = entry && entry.installed;
+      const release = installed && availableUpdate(entry);
+      if (!release || !release.id) return { error: 'NOT_FOUND' };
+      if (!installed.dir || !installed.file) return { error: 'FILE_MISSING' };
+      const download = entry.source === 'modrinth'
+        ? await modrinth.getDownload(release.id, fetchFn)
+        : await curseforge.getDownload(entry.projectId, release.id, data.settings.curseforgeApiKey, fetchFn);
+      const { file, backup } = await updater.installUpdate({
+        dir: installed.dir, oldFile: installed.file, download, fetchFn: downloadFetch,
+      });
+      const { versionName, publishedAt, gameVersions, loaders, channel } = release;
+      const next = { versionName, publishedAt, gameVersions, loaders, channel, file, dir: installed.dir };
+      const saved = await withLock(async () => {
+        const fresh = store.load();
+        return finish({ ...fresh, entries: fresh.entries.map((e) => (e.id === entryId ? { ...e, installed: next } : e)) });
+      });
+      return { data: saved, file, backup };
+    }));
+    installing = run;
+    return run;
   }
 
   function findEntry(data, id) {
@@ -376,7 +422,7 @@ function createHandlers({ store, fetchFn, now, openExternal }) {
 
   return {
     getState, search, addEntry, removeEntry, refreshAll, saveSettings, updateEntry, markSeen, openUrl, buildCsv,
-    createList, deleteList, setActiveList, exportList, importList, importMods,
+    createList, deleteList, setActiveList, exportList, importList, importMods, installUpdate,
     getChangelog, getDependencies, getContents,
   };
 }

@@ -6,7 +6,7 @@ const path = require('node:path');
 function defaultData() {
   return {
     settings: {
-      language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6,
+      language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false,
     },
     lists: [{ id: 'main', name: '' }],
     activeList: 'main',
@@ -18,15 +18,15 @@ function defaultData() {
 // Fill fields added after v0.1 so older data files keep working.
 function normalizeEntry(entry) {
   if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) return entry;
+  // Fields of the removed video-tracking feature are dropped on load.
+  const { status, filmedAt, ...kept } = entry;
   return {
     stats: null,
     url: null,
     isNew: false,
-    status: 'none',
     note: '',
-    filmedAt: null,
     installed: null,
-    ...entry,
+    ...kept,
     history: Array.isArray(entry.history) ? entry.history : [],
     compat: Array.isArray(entry.compat) ? entry.compat : [],
     lists: Array.isArray(entry.lists) && entry.lists.length ? entry.lists : ['main'],

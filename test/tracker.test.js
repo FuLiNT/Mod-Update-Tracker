@@ -183,7 +183,7 @@ test('entryFromResult builds tracked entry', () => {
   assert.deepEqual(entryFromResult(r), {
     id: 'modrinth:P1', source: 'modrinth', projectId: 'P1', name: 'Create', kind: 'mod',
     iconUrl: 'u', latest: null, history: [], compat: [], stats: null, url: null, isNew: false,
-    status: 'none', note: '', error: null, checkedAt: null,
+    note: '', error: null, checkedAt: null,
   });
 });
 

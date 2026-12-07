@@ -2,7 +2,7 @@
 
 const COLUMNS = [
   'Name', 'Type', 'Source', 'Last update', 'Version', 'Minecraft versions',
-  'Channel', 'Downloads', 'Status', 'Note', 'URL',
+  'Channel', 'Downloads', 'Note', 'URL',
 ];
 
 // A leading = + - @ (or tab/CR) makes spreadsheets run the cell as a formula.
@@ -30,7 +30,6 @@ function entriesToCsv(entries) {
       latest && Array.isArray(latest.gameVersions) ? latest.gameVersions.join(' ') : '',
       latest ? latest.channel : '',
       e.stats && Number.isFinite(e.stats.downloads) ? e.stats.downloads : '',
-      e.status || 'none',
       e.note || '',
       e.url || '',
     ]);

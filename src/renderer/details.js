@@ -1,24 +1,10 @@
 'use strict';
 
 // The expandable panel under a table row: stats, history with changelogs, dependencies,
-// modpack contents, and the status/note form.
+// modpack contents, and the note field.
 (function () {
-  const { averageGapDays, availableUpdate, releasesSince } = globalThis.ModTrackerInsights;
+  const { averageGapDays, availableUpdate, shortVersion } = globalThis.ModTrackerInsights;
   const HISTORY_SHOWN = 10;
-
-  // Text copied for a video description or a message.
-  function summaryText(t, entry) {
-    const r = entry.latest;
-    const lines = [entry.name];
-    if (r) {
-      lines.push(`${t('column.version')}: ${r.versionName}`);
-      if (r.gameVersions.length) lines.push(`Minecraft: ${r.gameVersions.join(', ')}`);
-      if (r.loaders && r.loaders.length) lines.push(`${t('filter.loader')}: ${r.loaders.join(', ')}`);
-      lines.push(`${t('column.lastUpdate')}: ${new Date(r.publishedAt).toISOString().slice(0, 10)}`);
-    }
-    if (entry.url) lines.push(entry.url);
-    return lines.join('\n');
-  }
 
   /**
    * @param {object} ui helpers and actions from renderer.js
@@ -62,12 +48,19 @@
     if (entry.installed) meta.appendChild(h('span', null, t('details.installed', { version: entry.installed.versionName })));
     const update = availableUpdate(entry);
     if (update) meta.appendChild(h('span', 'accent', t('details.updateTo', { version: update.versionName })));
-    if (entry.filmedAt) {
-      meta.appendChild(h('span', null, t('details.sinceFilmed', { count: releasesSince(entry, entry.filmedAt) })));
-    }
     box.appendChild(meta);
 
-    box.appendChild(button(t('details.copy'), () => ui.copy(summaryText(t, entry)), 'copy'));
+    if (update) {
+      if (entry.installed.dir && entry.installed.file) {
+        const busy = state.installing === entry.id;
+        const label = busy ? t('details.installing') : t('details.install', { version: shortVersion(update.versionName) });
+        const install = button(label, () => ui.install(entry), 'copy primary');
+        install.disabled = state.installing !== null;
+        box.appendChild(install);
+      } else {
+        box.appendChild(h('p', 'help', t('details.reimport')));
+      }
+    }
 
     box.appendChild(h('h3', null, t('details.history')));
     const history = entry.history.slice(0, HISTORY_SHOWN);
@@ -143,30 +136,19 @@
       }
     }
 
-    const draft = () => state.drafts.get(entry.id) || { status: entry.status || 'none', note: entry.note || '' };
     const form = h('div', 'note-form');
-    const statusLabel = h('label', null, t('details.status'));
-    const statusSelect = document.createElement('select');
-    ui.fillSelect(
-      statusSelect,
-      [['none', t('status.none')], ['queued', t('status.queued')], ['filmed', t('status.filmed')]],
-      draft().status,
-    );
-    statusLabel.appendChild(statusSelect);
     const noteLabel = h('label', 'note-label', t('details.note'));
     const note = document.createElement('textarea');
     note.rows = 2;
     note.maxLength = 1000;
-    note.value = draft().note;
+    note.value = state.drafts.has(entry.id) ? state.drafts.get(entry.id) : entry.note || '';
+    note.addEventListener('input', () => state.drafts.set(entry.id, note.value));
     noteLabel.appendChild(note);
-    const remember = () => state.drafts.set(entry.id, { status: statusSelect.value, note: note.value });
-    statusSelect.addEventListener('change', remember);
-    note.addEventListener('input', remember);
-    form.append(statusLabel, noteLabel, button(t('details.save'), () => ui.saveNote(entry.id, statusSelect.value, note.value), 'primary'));
+    form.append(noteLabel, button(t('details.save'), () => ui.saveNote(entry.id, note.value), 'primary'));
     box.appendChild(form);
 
     return box;
   }
 
-  globalThis.ModTrackerDetails = { build, summaryText };
+  globalThis.ModTrackerDetails = { build };
 })();

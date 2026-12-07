@@ -107,8 +107,8 @@ test('refreshAll sets lastCheckedAt and persists', async () => {
 test('saveSettings persists only known settings, trims the key', async () => {
   const { handlers, store } = setup(fakeFetch({}));
   const data = await handlers.saveSettings({ language: 'tr', curseforgeApiKey: '  abc  ', evil: 1 });
-  assert.deepEqual(data.settings, { language: 'tr', curseforgeApiKey: 'abc', theme: 'dark', autoRefresh: true, background: false, checkHours: 6 });
-  assert.deepEqual(store.load().settings, { language: 'tr', curseforgeApiKey: 'abc', theme: 'dark', autoRefresh: true, background: false, checkHours: 6 });
+  assert.deepEqual(data.settings, { language: 'tr', curseforgeApiKey: 'abc', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false });
+  assert.deepEqual(store.load().settings, { language: 'tr', curseforgeApiKey: 'abc', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false });
   const bad = await handlers.saveSettings({ language: 'fr', curseforgeApiKey: 42 });
   assert.equal(bad.settings.language, 'en');
   assert.equal(bad.settings.curseforgeApiKey, '');
@@ -189,7 +189,7 @@ test('refreshAll mid-flight does not revert remove, add, or settings changes', a
   const ids = data.entries.map((e) => e.id).sort();
   assert.deepEqual(ids, ['modrinth:a', 'modrinth:c']);
   assert.equal(data.entries.find((e) => e.id === 'modrinth:a').latest.publishedAt, dates.a);
-  assert.deepEqual(data.settings, { language: 'tr', curseforgeApiKey: 'newkey', theme: 'dark', autoRefresh: true, background: false, checkHours: 6 });
+  assert.deepEqual(data.settings, { language: 'tr', curseforgeApiKey: 'newkey', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false });
   assert.equal(data.lastCheckedAt, NOW.toISOString());
   const persisted = store.load();
   assert.deepEqual(persisted.entries.map((e) => e.id).sort(), ['modrinth:a', 'modrinth:c']);
@@ -290,16 +290,16 @@ test('refreshAll stores history, stats and page link', async () => {
   assert.equal(entry.url, 'https://modrinth.com/project/a');
 });
 
-test('updateEntry changes only status and note, validated', async () => {
+test('updateEntry changes only the note, validated', async () => {
   const { handlers, store } = setup(fakeFetch({ a: '2026-01-01T00:00:00Z' }));
   await handlers.addEntry(result('a'));
-  const data = await handlers.updateEntry('modrinth:a', { status: 'filmed', note: 'done', name: 'hacked', id: 'zzz' });
-  assert.equal(data.entries[0].status, 'filmed');
+  const data = await handlers.updateEntry('modrinth:a', { note: 'done', name: 'hacked', id: 'zzz' });
+  assert.equal(data.entries[0].note, 'done');
   assert.equal(data.entries[0].note, 'done');
   assert.equal(data.entries[0].name, 'a');
   assert.equal(data.entries[0].id, 'modrinth:a');
-  const bad = await handlers.updateEntry('modrinth:a', { status: 'weird', note: 5 });
-  assert.equal(bad.entries[0].status, 'filmed'); // invalid values leave the field alone
+  const bad = await handlers.updateEntry('modrinth:a', { note: 5 });
+  assert.equal(bad.entries[0].note, 'done'); // invalid values leave the field alone
   assert.equal(bad.entries[0].note, 'done');
   const long = await handlers.updateEntry('modrinth:a', { note: 'x'.repeat(5000) });
   assert.equal(long.entries[0].note.length, 1000);

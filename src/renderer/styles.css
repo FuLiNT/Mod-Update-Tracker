@@ -133,14 +133,17 @@ button.busy { cursor: progress; }
 .tab.active { background: var(--accent-dark); border-color: var(--accent); color: #fff; }
 
 .table-wrap { position: relative; overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
-table { width: 100%; border-collapse: collapse; min-width: 820px; }
+table { width: 100%; border-collapse: collapse; min-width: 640px; }
 th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
 th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; }
 tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--panel-2); }
 .name-wrap { display: flex; align-items: center; gap: 10px; }
-.entry-name { font-weight: 600; min-width: 140px; overflow-wrap: break-word; }
+.entry-title { display: flex; flex-direction: column; min-width: 160px; }
+.entry-name { font-weight: 600; overflow-wrap: break-word; }
+.entry-meta { color: var(--muted); font-size: 12px; }
 td.version { min-width: 150px; overflow-wrap: anywhere; }
+td.version .badge { display: inline-block; margin-top: 2px; }
 .update-cell .when { margin-right: 6px; }
 .muted { color: var(--muted); }
 .actions { text-align: right; width: 1%; }
@@ -190,8 +193,6 @@ button.toggle { border-color: transparent; background: transparent; color: var(-
 
 tr.is-new td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .badge.new { color: #fff; background: var(--accent-dark); border-color: var(--accent); margin-left: 4px; }
-.badge.status-queued { color: #f0cf84; border-color: #8a6d24; }
-.badge.status-filmed { color: #9be29f; border-color: var(--accent-dark); }
 .name-wrap .badge { margin-left: 2px; }
 
 tr.details-row td { background: var(--panel-2); }

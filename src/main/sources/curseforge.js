@@ -218,4 +218,52 @@ async function getProjects(ids, apiKey, fetchFn) {
   }));
 }
 
-module.exports = { search, getLatest, getInfo, getChangelog, getProjects };
+/**
+ * Identify installed files by CurseForge fingerprint. Unknown ones are absent from the result.
+ * @param {number[]} prints
+ * @param {string} apiKey
+ * @param {FetchFn} fetchFn
+ */
+async function matchFingerprints(prints, apiKey, fetchFn) {
+  const key = requireKey(apiKey);
+  const found = new Map();
+  if (prints.length === 0) return found;
+  const body = await getJson(`${BASE}/fingerprints/${MINECRAFT_GAME_ID}`, key, fetchFn, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fingerprints: prints }),
+  });
+  const matches = body && body.data && body.data.exactMatches;
+  for (const match of Array.isArray(matches) ? matches : []) {
+    const file = match && match.file;
+    if (!file || !file.modId) continue;
+    const r = toRelease(file);
+    found.set(file.fileFingerprint, {
+      projectId: String(file.modId),
+      versionName: r.versionName,
+      publishedAt: r.publishedAt,
+      gameVersions: r.gameVersions,
+      loaders: r.loaders,
+      channel: r.channel,
+    });
+  }
+  return found;
+}
+
+/**
+ * Download details of one file. `url` is null when the author blocks third-party downloads.
+ * @param {string} projectId
+ * @param {string} fileId
+ * @param {string} apiKey
+ * @param {FetchFn} fetchFn
+ */
+async function getDownload(projectId, fileId, apiKey, fetchFn) {
+  const key = requireKey(apiKey);
+  const url = `${BASE}/mods/${encodeURIComponent(projectId)}/files/${encodeURIComponent(fileId)}`;
+  const body = await getJson(url, key, fetchFn);
+  const file = (body && body.data) || {};
+  const sha1 = (Array.isArray(file.hashes) ? file.hashes : []).find((h) => h && h.algo === 1);
+  return { url: file.downloadUrl || null, fileName: file.fileName || null, sha1: sha1 ? sha1.value : null };
+}
+
+module.exports = { search, getLatest, getInfo, getChangelog, getProjects, matchFingerprints, getDownload };

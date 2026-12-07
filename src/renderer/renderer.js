@@ -4,11 +4,11 @@
   const { t: translate } = globalThis.ModTrackerI18n;
   const { relativeTime } = globalThis.ModTrackerRelativeTime;
   const {
-    releaseForVersion, collectVersions, channelCounts, supports, releasesSince, availableUpdate, compareVersions,
+    releaseForVersion, collectVersions, channelCounts, supports, availableUpdate, compareVersions, shortVersion,
   } = globalThis.ModTrackerInsights;
 
-  const COLUMN_COUNT = 9;
-  const SORT_KEYS = ['name', 'type', 'source', 'lastUpdate', 'version', 'minecraft', 'channel', 'downloads'];
+  const COLUMN_COUNT = 6;
+  const SORT_KEYS = ['name', 'lastUpdate', 'version', 'minecraft', 'downloads'];
   const LOADERS = [['forge', 'Forge'], ['fabric', 'Fabric'], ['neoforge', 'NeoForge'], ['quilt', 'Quilt']];
   const PAGE_SIZE = 20; // results per search page; a shorter page means the end was reached
   const LOAD_MORE_MARGIN = 200; // px from the bottom at which the next page loads
@@ -17,6 +17,7 @@
     data: {
       settings: {
         language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6,
+        startWithWindows: false,
       },
       lists: [{ id: 'main', name: '' }],
       activeList: 'main',
@@ -29,9 +30,9 @@
     sort: { key: 'lastUpdate', dir: -1 },
     extra: new Map(), // lazily loaded detail sections (changelogs, dependencies, contents)
     busyImport: false,
-    statusFilter: '',
+    installing: null, // entry id whose update is downloading
     expanded: new Set(), // entry ids whose details row is open
-    drafts: new Map(), // entry id -> unsaved {status, note}
+    drafts: new Map(), // entry id -> unsaved note
     results: null, // null = nothing shown, array = hits, string = error code
     searchSeq: 0,
     page: null, // paging of the current search: {params, offset, done, loading}
@@ -83,7 +84,8 @@
     backgroundLabel: $('background-label'),
     checkHoursLabel: $('check-hours-label'),
     checkHours: $('check-hours'),
-    statusSelect: $('status-select'),
+    startWithWindows: $('start-with-windows'),
+    startWithWindowsLabel: $('start-with-windows-label'),
     empty: $('empty'),
     tableWrap: $('table-wrap'),
     headRow: $('head-row'),
@@ -185,8 +187,8 @@
       el.sortSelect.value || 'relevance',
     );
     el.sortSelect.setAttribute('aria-label', t('sort.label'));
-    el.kindSelect.setAttribute('aria-label', t('column.type'));
-    el.sourceSelect.setAttribute('aria-label', t('column.source'));
+    el.kindSelect.setAttribute('aria-label', t('search.kind'));
+    el.sourceSelect.setAttribute('aria-label', t('search.source'));
     el.kindSelect.options[0].textContent = t('kind.mod');
     el.kindSelect.options[1].textContent = t('kind.modpack');
     el.langGroup.setAttribute('aria-label', t('settings.language'));
@@ -206,6 +208,8 @@
     el.backgroundLabel.textContent = t('settings.background');
     el.background.checked = state.data.settings.background === true;
     el.checkHoursLabel.textContent = t('settings.checkHours');
+    el.startWithWindowsLabel.textContent = t('settings.startWithWindows');
+    el.startWithWindows.checked = state.data.settings.startWithWindows === true;
     fillSelect(
       el.checkHours,
       [1, 3, 6, 12, 24].map((n) => [String(n), t('settings.hours', { count: n })]),
@@ -232,8 +236,8 @@
       const btn = h('button', 'sort-head', t(`column.${key}`) + arrow);
       btn.type = 'button';
       btn.addEventListener('click', () => {
-        // Text columns start A-Z, dates, versions and counts start newest/largest.
-        const first = ['name', 'type', 'source', 'channel'].includes(key) ? 1 : -1;
+        // Names start A-Z; dates, versions and counts start newest/largest.
+        const first = key === 'name' ? 1 : -1;
         state.sort = { key, dir: active ? -state.sort.dir : first };
         renderHead();
         renderTable();
@@ -267,12 +271,6 @@
       state.versionFilter,
     );
     el.versionSelect.setAttribute('aria-label', t('filter.version'));
-    fillSelect(
-      el.statusSelect,
-      [['', t('filter.allStatuses')], ['queued', t('status.queued')], ['filmed', t('status.filmed')], ['none', t('status.none')]],
-      state.statusFilter,
-    );
-    el.statusSelect.setAttribute('aria-label', t('filter.status'));
   }
 
   function resultItem(r, tracked) {
@@ -361,8 +359,8 @@
     trackedKeys,
     rerender: () => renderTable(),
     add: (project) => onAdd(project),
-    saveNote: (id, status, note) => onSaveNote(id, status, note),
-    copy: (text) => onCopy(text),
+    saveNote: (id, note) => onSaveNote(id, note),
+    install: (entry) => onInstall(entry),
   };
 
   function renderDetails(entry) {
@@ -389,18 +387,17 @@
     toggle.addEventListener('click', () => onToggle(entry));
     wrap.appendChild(toggle);
     wrap.appendChild(icon(entry.iconUrl, entry.name));
-    wrap.appendChild(h('span', 'entry-name', entry.name));
-    if (entry.status && entry.status !== 'none') wrap.appendChild(h('span', `badge status-${entry.status}`, t(`status.${entry.status}`)));
-    const since = entry.filmedAt ? releasesSince(entry, entry.filmedAt) : 0;
-    if (since > 0) wrap.appendChild(h('span', 'badge warn', t('row.sinceFilmed', { count: since })));
+    // Type and source sit under the name instead of taking two columns.
+    const title = h('div', 'entry-title');
+    title.appendChild(h('span', 'entry-name', entry.name));
+    const source = entry.source === 'curseforge' ? 'CurseForge' : 'Modrinth';
+    title.appendChild(h('span', 'entry-meta', `${t(`kind.${entry.kind}`)} · ${source}`));
+    wrap.appendChild(title);
     if (availableUpdate(entry)) wrap.appendChild(h('span', 'badge warn', t('row.updateAvailable')));
     const missing = missingDependencies(entry, have);
     if (missing > 0) wrap.appendChild(h('span', 'badge error', t('row.missingDeps', { count: missing })));
     nameTd.appendChild(wrap);
     tr.appendChild(nameTd);
-
-    tr.appendChild(h('td', null, t(`kind.${entry.kind}`)));
-    tr.appendChild(h('td', null, entry.source === 'curseforge' ? 'CurseForge' : 'Modrinth'));
 
     const updTd = h('td', 'update-cell');
     if (release) {
@@ -416,16 +413,19 @@
     }
     tr.appendChild(updTd);
 
-    tr.appendChild(h('td', 'version', release ? release.versionName : ''));
+    const versionTd = h('td', 'version');
+    if (release) {
+      const name = h('div', null, shortVersion(release.versionName));
+      name.title = release.versionName;
+      versionTd.appendChild(name);
+      versionTd.appendChild(channelBadge(release.channel));
+    }
+    tr.appendChild(versionTd);
     if (release) {
       tr.appendChild(minecraftCell(release));
     } else {
       tr.appendChild(h('td'));
     }
-    const chTd = h('td');
-    if (release) chTd.appendChild(channelBadge(release.channel));
-    tr.appendChild(chTd);
-
     const downloads = entry.stats && entry.stats.downloads;
     tr.appendChild(h('td', 'num', Number.isFinite(downloads) ? formatCount(downloads) : ''));
 
@@ -447,23 +447,19 @@
     return tr;
   }
 
-  // Entries of the active list that pass the type and status filters.
+  // Entries of the active list that pass the type filter.
   function baseEntries() {
-    return listEntries().filter((entry) => (state.filter === 'all' || entry.kind === state.filter)
-      && (!state.statusFilter || (entry.status || 'none') === state.statusFilter));
+    return listEntries().filter((entry) => state.filter === 'all' || entry.kind === state.filter);
   }
 
   function sortValue({ entry, release }, key) {
     switch (key) {
       case 'name': return entry.name;
-      case 'type': return entry.kind;
-      case 'source': return entry.source;
       case 'version': return release ? release.versionName : null;
       case 'minecraft': {
         const versions = release ? release.gameVersions.filter((v) => /^\d+\.\d+(\.\d+)?$/.test(v)) : [];
         return versions.sort(compareVersions)[versions.length - 1] || null;
       }
-      case 'channel': return release ? release.channel : null;
       case 'downloads': return entry.stats ? entry.stats.downloads : null;
       default: return release ? Date.parse(release.publishedAt) : null;
     }
@@ -655,11 +651,22 @@
     }
   }
 
-  async function onCopy(text) {
+  async function onInstall(entry) {
+    if (state.installing !== null || !window.confirm(t('update.confirm', { old: entry.installed.file }))) return;
+    state.installing = entry.id;
+    renderTable();
     try {
-      if (await window.api.copyText(text)) showStatus(t('details.copied'));
+      const res = await window.api.installUpdate(entry.id);
+      if (res.error) showStatus(errorText(res.error));
+      else {
+        state.data = res.data;
+        showStatus(t('update.done', { file: res.file, backup: res.backup }));
+      }
     } catch (err) {
       showFailure();
+    } finally {
+      state.installing = null;
+      render();
     }
   }
 
@@ -743,10 +750,10 @@
     }
   }
 
-  async function onSaveNote(id, status, note) {
+  async function onSaveNote(id, note) {
     try {
       state.drafts.delete(id);
-      applyData(await window.api.updateEntry(id, { status, note }));
+      applyData(await window.api.updateEntry(id, { note }));
       showStatus(t('details.saved'));
     } catch (err) {
       showFailure();
@@ -793,6 +800,7 @@
         autoRefresh: state.data.settings.autoRefresh,
         background: state.data.settings.background,
         checkHours: state.data.settings.checkHours,
+        startWithWindows: state.data.settings.startWithWindows,
         ...overrides,
       }));
     } catch (err) {
@@ -841,6 +849,7 @@
     });
     el.background.addEventListener('change', () => saveSettings({ background: el.background.checked }));
     el.checkHours.addEventListener('change', () => saveSettings({ checkHours: Number(el.checkHours.value) }));
+    el.startWithWindows.addEventListener('change', () => saveSettings({ startWithWindows: el.startWithWindows.checked }));
     el.listSelect.addEventListener('change', () => {
       state.versionFilter = '';
       runListAction(() => window.api.setActiveList(el.listSelect.value));
@@ -862,14 +871,11 @@
     el.importModsBtn.addEventListener('click', () => onImport(
       () => window.api.importMods(),
       (res) => t('import.mods', { found: res.found, total: res.total })
-        + (res.unknown.length ? ` ${t('import.unknown', { names: res.unknown.slice(0, 5).join(', ') })}` : ''),
+        + (res.unknown.length ? ` ${t('import.unknown', { names: res.unknown.slice(0, 5).join(', ') })}` : '')
+        + (res.curseforgeError ? ` ${t('import.curseforgeFailed', { reason: errorText(res.curseforgeError) })}` : ''),
     ));
     el.versionSelect.addEventListener('change', () => {
       state.versionFilter = el.versionSelect.value;
-      renderTable();
-    });
-    el.statusSelect.addEventListener('change', () => {
-      state.statusFilter = el.statusSelect.value;
       renderTable();
     });
   }

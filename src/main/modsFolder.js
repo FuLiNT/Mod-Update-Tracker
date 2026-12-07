@@ -3,14 +3,15 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { fingerprint } = require('./fingerprint');
 
 const MAX_FILES = 2000;
 
 /**
- * SHA-1 of every .jar directly inside a folder (disabled mods ending in .jar.disabled
+ * SHA-1 (Modrinth) and fingerprint (CurseForge) of every .jar directly inside a folder (disabled mods ending in .jar.disabled
  * are skipped). Unreadable files are left out.
  * @param {string} dir
- * @returns {Promise<{file: string, sha1: string}[]>}
+ * @returns {Promise<{file: string, sha1: string, fingerprint: number}[]>}
  */
 async function hashJars(dir) {
   const names = (await fs.readdir(dir, { withFileTypes: true }))
@@ -21,7 +22,7 @@ async function hashJars(dir) {
   for (const file of names) {
     try {
       const data = await fs.readFile(path.join(dir, file));
-      out.push({ file, sha1: crypto.createHash('sha1').update(data).digest('hex') });
+      out.push({ file, sha1: crypto.createHash('sha1').update(data).digest('hex'), fingerprint: fingerprint(data) });
     } catch (err) {
       // locked or unreadable file: skip it
     }

@@ -24,6 +24,6 @@ contextBridge.exposeInMainWorld('api', {
   getChangelog: (entryId, releaseId) => ipcRenderer.invoke('tracker:getChangelog', entryId, releaseId),
   getDependencies: (entryId) => ipcRenderer.invoke('tracker:getDependencies', entryId),
   getContents: (entryId) => ipcRenderer.invoke('tracker:getContents', entryId),
-  copyText: (text) => ipcRenderer.invoke('tracker:copyText', text),
+  installUpdate: (entryId) => ipcRenderer.invoke('tracker:installUpdate', entryId),
   onChanged: (callback) => ipcRenderer.on('tracker:changed', () => callback()),
 });

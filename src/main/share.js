@@ -3,7 +3,6 @@
 const FORMAT = 'mod-update-tracker/list';
 const MAX_ITEMS = 1000;
 const SOURCES = new Set(['modrinth', 'curseforge']);
-const STATUSES = new Set(['none', 'queued', 'filmed']);
 
 /**
  * Serialise a list for sharing or backup. Settings (and the API key) are never included.
@@ -17,9 +16,7 @@ function serializeList(name, entries) {
     projectId: e.projectId,
     name: e.name,
     kind: e.kind,
-    status: e.status || 'none',
     note: e.note || '',
-    filmedAt: e.filmedAt || null,
   }));
   return JSON.stringify({ format: FORMAT, version: 1, name, items }, null, 2);
 }
@@ -48,9 +45,7 @@ function parseList(text) {
       projectId,
       name,
       kind: it.kind === 'modpack' ? 'modpack' : 'mod',
-      status: STATUSES.has(it.status) ? it.status : 'none',
       note: typeof it.note === 'string' ? it.note.slice(0, 1000) : '',
-      filmedAt: typeof it.filmedAt === 'string' && !Number.isNaN(Date.parse(it.filmedAt)) ? it.filmedAt : null,
     });
   }
   return { name: typeof doc.name === 'string' ? doc.name : '', items };

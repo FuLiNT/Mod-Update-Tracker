@@ -5,7 +5,7 @@ const sources = require('./sources');
 /**
  * @typedef {import('./sources').SearchResult} SearchResult
  * @typedef {import('./sources').LatestRelease} LatestRelease
- * @typedef {{id: string, source: string, projectId: string, name: string, kind: 'mod'|'modpack', iconUrl: string|null, latest: LatestRelease|null, history: LatestRelease[], stats: object|null, url: string|null, isNew: boolean, status: 'none'|'queued'|'filmed', note: string, error: string|null, checkedAt: string|null}} TrackedEntry
+ * @typedef {{id: string, source: string, projectId: string, name: string, kind: 'mod'|'modpack', iconUrl: string|null, latest: LatestRelease|null, history: LatestRelease[], stats: object|null, url: string|null, isNew: boolean, note: string, error: string|null, checkedAt: string|null}} TrackedEntry
  */
 
 const KNOWN_CODES = new Set(['NETWORK', 'NOT_FOUND', 'NO_API_KEY', 'INVALID_KEY', 'RATE_LIMITED', 'UNKNOWN']);
@@ -38,7 +38,6 @@ function entryFromResult(result) {
     stats: null,
     url: null,
     isNew: false,
-    status: 'none',
     note: '',
     error: null,
     checkedAt: null,
