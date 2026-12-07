@@ -38,8 +38,60 @@ function releasesOf(entry) {
  * @param {string} version
  * @returns {any|null}
  */
-function releaseForVersion(entry, version) {
-  const hit = releasesOf(entry).find((r) => Array.isArray(r.gameVersions) && r.gameVersions.includes(version));
+function releaseForVersion(entry, version, loader) {
+  const hit = releasesOf(entry).find((r) => matches(r, version, loader));
+  return hit || null;
+}
+
+// An empty version or loader matches anything. Releases that list no loader match any loader.
+function matches(release, version, loader) {
+  const versions = Array.isArray(release.gameVersions) ? release.gameVersions : [];
+  const loaders = Array.isArray(release.loaders) ? release.loaders : [];
+  return (!version || versions.includes(version)) && (!loader || loaders.length === 0 || loaders.includes(loader));
+}
+
+/**
+ * Whether any release of the entry (not only the stored history) supports the target.
+ * @param {{latest: any, history?: any[], compat?: string[]}} entry
+ * @param {string} version
+ * @param {string} [loader]
+ * @returns {boolean}
+ */
+function supports(entry, version, loader) {
+  if (Array.isArray(entry.compat) && entry.compat.length > 0) {
+    return entry.compat.some((pair) => {
+      const [v, l] = pair.split('|');
+      return v === version && (!loader || l === '*' || l === loader);
+    });
+  }
+  return releaseForVersion(entry, version, loader) !== null;
+}
+
+/**
+ * Releases published after a date.
+ * @param {{latest: any, history?: any[]}} entry
+ * @param {string|null} since ISO date
+ * @returns {number}
+ */
+function releasesSince(entry, since) {
+  const from = Date.parse(since);
+  if (Number.isNaN(from)) return 0;
+  return releasesOf(entry).filter((r) => Date.parse(r.publishedAt) > from).length;
+}
+
+/**
+ * For an installed mod: the newest release for the same Minecraft version and loader
+ * that is newer than the installed file, or null.
+ * @param {{latest: any, history?: any[], installed?: any}} entry
+ * @returns {any|null}
+ */
+function availableUpdate(entry) {
+  const installed = entry.installed;
+  if (!installed) return null;
+  const from = Date.parse(installed.publishedAt);
+  const hit = releasesOf(entry).find((r) => Date.parse(r.publishedAt) > from
+    && (installed.gameVersions || []).some((v) => matches(r, v, ''))
+    && ((installed.loaders || []).length === 0 || installed.loaders.some((l) => matches(r, '', l))));
   return hit || null;
 }
 
@@ -51,6 +103,7 @@ function releaseForVersion(entry, version) {
 function collectVersions(entries) {
   const seen = new Set();
   for (const entry of entries) {
+    for (const pair of Array.isArray(entry.compat) ? entry.compat : []) seen.add(pair.split('|')[0]);
     for (const r of releasesOf(entry)) {
       for (const v of Array.isArray(r.gameVersions) ? r.gameVersions : []) {
         if (typeof v === 'string' && RELEASE_VERSION.test(v)) seen.add(v);
@@ -77,7 +130,21 @@ function averageGapDays(history, count = 10) {
   return (times[0] - times[times.length - 1]) / (times.length - 1) / DAY_MS;
 }
 
-const insights = { compareVersions, releaseForVersion, collectVersions, averageGapDays };
+/**
+ * Count releases per channel. Unknown channels count as release, like the table badges.
+ * @param {{channel: string}[]} releases
+ * @returns {{release: number, beta: number, alpha: number}}
+ */
+function channelCounts(releases) {
+  const counts = { release: 0, beta: 0, alpha: 0 };
+  for (const r of releases) {
+    const channel = r && (r.channel === 'beta' || r.channel === 'alpha') ? r.channel : 'release';
+    counts[channel] += 1;
+  }
+  return counts;
+}
+
+const insights = { supports, releasesSince, availableUpdate, compareVersions, releaseForVersion, collectVersions, averageGapDays, channelCounts };
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = insights;

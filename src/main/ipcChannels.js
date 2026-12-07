@@ -11,6 +11,19 @@ const CHANNELS = Object.freeze({
   markSeen: 'tracker:markSeen',
   openUrl: 'tracker:openUrl',
   exportCsv: 'tracker:exportCsv',
+  createList: 'tracker:createList',
+  deleteList: 'tracker:deleteList',
+  setActiveList: 'tracker:setActiveList',
+  exportList: 'tracker:exportList',
+  importList: 'tracker:importList',
+  importMods: 'tracker:importMods',
+  getChangelog: 'tracker:getChangelog',
+  getDependencies: 'tracker:getDependencies',
+  getContents: 'tracker:getContents',
+  copyText: 'tracker:copyText',
 });
 
-module.exports = { CHANNELS };
+// Main -> renderer notice that stored data changed (background check).
+const CHANGED_EVENT = 'tracker:changed';
+
+module.exports = { CHANNELS, CHANGED_EVENT };

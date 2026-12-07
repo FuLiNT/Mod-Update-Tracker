@@ -2,19 +2,32 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
-const { CHANNELS } = require('./ipcChannels');
+const {
+  app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage, shell, Tray,
+} = require('electron');
+const { CHANNELS, CHANGED_EVENT } = require('./ipcChannels');
 const { createStore } = require('./store');
 const { createHandlers } = require('./handlers');
 const { createFetchWithTimeout } = require('./fetchWithTimeout');
+const { hashJars } = require('./modsFolder');
+const { t } = require('../shared/i18n');
+
+const ICON = path.join(__dirname, '..', 'assets', 'icon.png');
+const MAX_LIST_BYTES = 5 * 1024 * 1024;
+
+let win = null;
+let tray = null;
+let timer = null;
+let quitting = false;
+let background = false;
 
 function createWindow() {
-  const win = new BrowserWindow({
+  win = new BrowserWindow({
     width: 1100,
     height: 700,
     title: 'Mod Update Tracker',
     autoHideMenuBar: true,
-    icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+    icon: ICON,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -25,40 +38,145 @@ function createWindow() {
   // Keep the renderer on the local page.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event) => event.preventDefault());
+  // With background checks on, closing the window only hides it to the tray.
+  win.on('close', (event) => {
+    if (background && !quitting) {
+      event.preventDefault();
+      win.hide();
+    }
+  });
+  win.on('closed', () => { win = null; });
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
-  return win;
 }
 
-app.whenReady().then(() => {
-  const store = createStore(path.join(app.getPath('userData'), 'tracker-data.json'));
+function showWindow() {
+  if (!win) createWindow();
+  else {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  }
+}
+
+// A second copy would overwrite the same data file, so it only brings up the first one.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', showWindow);
+  app.on('before-quit', () => { quitting = true; });
+  app.on('window-all-closed', () => app.quit());
+  app.whenReady().then(start);
+}
+
+function start() {
+  app.setAppUserModelId('com.modupdatetracker.app');
+  const codec = safeStorage.isEncryptionAvailable()
+    ? {
+      encrypt: (text) => safeStorage.encryptString(text).toString('base64'),
+      decrypt: (blob) => safeStorage.decryptString(Buffer.from(blob, 'base64')),
+    }
+    : undefined;
+  const store = createStore(path.join(app.getPath('userData'), 'tracker-data.json'), codec);
   const handlers = createHandlers({
     store,
     fetchFn: createFetchWithTimeout(),
     now: () => new Date(),
     openExternal: (url) => shell.openExternal(url),
   });
-  let win = null;
+
+  async function backgroundCheck() {
+    const before = new Set((await handlers.getState()).entries.filter((e) => e.isNew).map((e) => e.id));
+    const data = await handlers.refreshAll();
+    const fresh = data.entries.filter((e) => e.isNew && !before.has(e.id));
+    if (win) win.webContents.send(CHANGED_EVENT);
+    if (fresh.length && tray) {
+      const names = fresh.slice(0, 4).map((e) => e.name).join(', ');
+      const more = fresh.length > 4 ? ` +${fresh.length - 4}` : '';
+      tray.displayBalloon({
+        title: t(data.settings.language, 'notify.title', { count: fresh.length }),
+        content: names + more,
+        iconType: 'info',
+      });
+    }
+  }
+
+  function applyBackground(settings) {
+    background = settings.background === true;
+    clearInterval(timer);
+    timer = null;
+    if (!background) {
+      if (tray) tray.destroy();
+      tray = null;
+      return;
+    }
+    if (!tray) {
+      tray = new Tray(ICON);
+      tray.on('click', showWindow);
+      tray.on('balloon-click', showWindow);
+    }
+    const label = (key) => t(settings.language, key);
+    tray.setToolTip(label('app.title'));
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: label('tray.open'), click: showWindow },
+      { label: label('tray.check'), click: () => backgroundCheck().catch(() => {}) },
+      { type: 'separator' },
+      { label: label('tray.quit'), click: () => app.quit() },
+    ]));
+    timer = setInterval(() => backgroundCheck().catch(() => {}), settings.checkHours * 3600 * 1000);
+  }
+
+  async function saveTo(defaultPath, extension, content) {
+    const options = { defaultPath, filters: [{ name: extension.toUpperCase(), extensions: [extension] }] };
+    const { canceled, filePath } = await dialog.showSaveDialog(win, options);
+    if (canceled || !filePath) return { canceled: true };
+    fs.writeFileSync(filePath, content, 'utf8');
+    return { canceled: false, path: filePath };
+  }
 
   ipcMain.handle(CHANNELS.getState, (_event, ...args) => handlers.getState(...args));
   ipcMain.handle(CHANNELS.search, (_event, ...args) => handlers.search(...args));
   ipcMain.handle(CHANNELS.addEntry, (_event, ...args) => handlers.addEntry(...args));
   ipcMain.handle(CHANNELS.removeEntry, (_event, ...args) => handlers.removeEntry(...args));
   ipcMain.handle(CHANNELS.refreshAll, (_event, ...args) => handlers.refreshAll(...args));
-  ipcMain.handle(CHANNELS.saveSettings, (_event, ...args) => handlers.saveSettings(...args));
+  ipcMain.handle(CHANNELS.saveSettings, async (_event, ...args) => {
+    const data = await handlers.saveSettings(...args);
+    applyBackground(data.settings);
+    return data;
+  });
   ipcMain.handle(CHANNELS.updateEntry, (_event, ...args) => handlers.updateEntry(...args));
   ipcMain.handle(CHANNELS.markSeen, (_event, ...args) => handlers.markSeen(...args));
   ipcMain.handle(CHANNELS.openUrl, (_event, ...args) => handlers.openUrl(...args));
-  ipcMain.handle(CHANNELS.exportCsv, async () => {
-    const csv = await handlers.buildCsv();
-    const options = { defaultPath: 'mod-update-tracker.csv', filters: [{ name: 'CSV', extensions: ['csv'] }] };
-    const { canceled, filePath } = await dialog.showSaveDialog(win, options);
-    if (canceled || !filePath) return { canceled: true };
-    // BOM so Excel reads the file as UTF-8.
-    fs.writeFileSync(filePath, `﻿${csv}`, 'utf8');
-    return { canceled: false, path: filePath };
+  // BOM so Excel reads the file as UTF-8.
+  ipcMain.handle(CHANNELS.exportCsv, async () => saveTo('mod-update-tracker.csv', 'csv', `\uFEFF${await handlers.buildCsv()}`));
+  ipcMain.handle(CHANNELS.createList, (_event, ...args) => handlers.createList(...args));
+  ipcMain.handle(CHANNELS.deleteList, (_event, ...args) => handlers.deleteList(...args));
+  ipcMain.handle(CHANNELS.setActiveList, (_event, ...args) => handlers.setActiveList(...args));
+  ipcMain.handle(CHANNELS.exportList, async () => saveTo('mod-list.json', 'json', await handlers.exportList()));
+  // Paths always come from a dialog here, never from the renderer.
+  ipcMain.handle(CHANNELS.importList, async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }],
+    });
+    if (canceled || !filePaths[0]) return { canceled: true };
+    if (fs.statSync(filePaths[0]).size > MAX_LIST_BYTES) return { error: 'BAD_FILE' };
+    return handlers.importList(fs.readFileSync(filePaths[0], 'utf8'));
+  });
+  ipcMain.handle(CHANNELS.importMods, async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      properties: ['openDirectory'], defaultPath: path.join(app.getPath('appData'), '.minecraft', 'mods'),
+    });
+    if (canceled || !filePaths[0]) return { canceled: true };
+    return handlers.importMods(await hashJars(filePaths[0]));
+  });
+  ipcMain.handle(CHANNELS.getChangelog, (_event, ...args) => handlers.getChangelog(...args));
+  ipcMain.handle(CHANNELS.getDependencies, (_event, ...args) => handlers.getDependencies(...args));
+  ipcMain.handle(CHANNELS.getContents, (_event, ...args) => handlers.getContents(...args));
+  ipcMain.handle(CHANNELS.copyText, (_event, text) => {
+    if (typeof text !== 'string') return false;
+    clipboard.writeText(text.slice(0, 5000));
+    return true;
   });
 
-  win = createWindow();
-});
-
-app.on('window-all-closed', () => app.quit());
+  handlers.getState().then((data) => applyBackground(data.settings));
+  createWindow();
+}

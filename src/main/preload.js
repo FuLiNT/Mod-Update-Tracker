@@ -6,7 +6,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
   getState: () => ipcRenderer.invoke('tracker:getState'),
-  search: (query, kind, source, sort) => ipcRenderer.invoke('tracker:search', query, kind, source, sort),
+  search: (query, kind, source, sort, offset) => ipcRenderer.invoke('tracker:search', query, kind, source, sort, offset),
   addEntry: (result) => ipcRenderer.invoke('tracker:addEntry', result),
   removeEntry: (id) => ipcRenderer.invoke('tracker:removeEntry', id),
   refreshAll: () => ipcRenderer.invoke('tracker:refreshAll'),
@@ -15,4 +15,15 @@ contextBridge.exposeInMainWorld('api', {
   markSeen: (id) => ipcRenderer.invoke('tracker:markSeen', id),
   openUrl: (url) => ipcRenderer.invoke('tracker:openUrl', url),
   exportCsv: () => ipcRenderer.invoke('tracker:exportCsv'),
+  createList: (name) => ipcRenderer.invoke('tracker:createList', name),
+  deleteList: (id) => ipcRenderer.invoke('tracker:deleteList', id),
+  setActiveList: (id) => ipcRenderer.invoke('tracker:setActiveList', id),
+  exportList: () => ipcRenderer.invoke('tracker:exportList'),
+  importList: () => ipcRenderer.invoke('tracker:importList'),
+  importMods: () => ipcRenderer.invoke('tracker:importMods'),
+  getChangelog: (entryId, releaseId) => ipcRenderer.invoke('tracker:getChangelog', entryId, releaseId),
+  getDependencies: (entryId) => ipcRenderer.invoke('tracker:getDependencies', entryId),
+  getContents: (entryId) => ipcRenderer.invoke('tracker:getContents', entryId),
+  copyText: (text) => ipcRenderer.invoke('tracker:copyText', text),
+  onChanged: (callback) => ipcRenderer.on('tracker:changed', () => callback()),
 });

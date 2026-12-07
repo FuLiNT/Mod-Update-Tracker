@@ -64,6 +64,9 @@ test('getLatest picks greatest date_published regardless of order', async () => 
   const f = fakeFetch(versions);
   const r = await getLatest('abc/def', f);
   assert.deepEqual(r, {
+    id: null,
+    loaders: [],
+    requires: [],
     versionName: '3.0',
     publishedAt: '2024-06-01T12:00:00.000Z',
     gameVersions: ['1.20.1', '1.20.2'],
@@ -184,4 +187,12 @@ test('search: sort maps to Modrinth index, and an empty query browses only when 
   assert.ok(f.calls[1].url.includes('index=follows'));
   await search('x', 'mod', f, 'bogus');
   assert.ok(f.calls[2].url.includes('index=relevance'));
+});
+
+test('search: offset is sent for paging', async () => {
+  const f = fakeFetch({ hits: [] });
+  await search('x', 'mod', f);
+  await search('x', 'mod', f, 'relevance', 40);
+  assert.ok(f.calls[0].url.includes('offset=0'));
+  assert.ok(f.calls[1].url.includes('offset=40'));
 });

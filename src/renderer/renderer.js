@@ -3,24 +3,38 @@
 (function () {
   const { t: translate } = globalThis.ModTrackerI18n;
   const { relativeTime } = globalThis.ModTrackerRelativeTime;
-  const { releaseForVersion, collectVersions, averageGapDays } = globalThis.ModTrackerInsights;
+  const {
+    releaseForVersion, collectVersions, channelCounts, supports, releasesSince, availableUpdate, compareVersions,
+  } = globalThis.ModTrackerInsights;
 
-  const HISTORY_SHOWN = 10;
-  const COLUMN_COUNT = 8;
+  const COLUMN_COUNT = 9;
+  const SORT_KEYS = ['name', 'type', 'source', 'lastUpdate', 'version', 'minecraft', 'channel', 'downloads'];
+  const LOADERS = [['forge', 'Forge'], ['fabric', 'Fabric'], ['neoforge', 'NeoForge'], ['quilt', 'Quilt']];
+  const PAGE_SIZE = 20; // results per search page; a shorter page means the end was reached
+  const LOAD_MORE_MARGIN = 200; // px from the bottom at which the next page loads
 
   const state = {
     data: {
-      settings: { language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true },
+      settings: {
+        language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6,
+      },
+      lists: [{ id: 'main', name: '' }],
+      activeList: 'main',
       entries: [],
       lastCheckedAt: null,
     },
     filter: 'all',
     versionFilter: '',
+    loaderFilter: '',
+    sort: { key: 'lastUpdate', dir: -1 },
+    extra: new Map(), // lazily loaded detail sections (changelogs, dependencies, contents)
+    busyImport: false,
     statusFilter: '',
     expanded: new Set(), // entry ids whose details row is open
     drafts: new Map(), // entry id -> unsaved {status, note}
     results: null, // null = nothing shown, array = hits, string = error code
     searchSeq: 0,
+    page: null, // paging of the current search: {params, offset, done, loading}
     refreshing: false,
     statusTimer: null,
   };
@@ -49,16 +63,33 @@
     searchBtn: $('search-btn'),
     status: $('status'),
     resultsPanel: $('results-panel'),
+    closeResults: $('close-results'),
     results: $('results'),
     resultsMessage: $('results-message'),
     tabs: $('filter-tabs'),
     versionSelect: $('version-select'),
+    loaderSelect: $('loader-select'),
+    listSelect: $('list-select'),
+    newListBtn: $('new-list-btn'),
+    newListForm: $('new-list-form'),
+    newListName: $('new-list-name'),
+    createListBtn: $('create-list-btn'),
+    deleteListBtn: $('delete-list-btn'),
+    importModsBtn: $('import-mods-btn'),
+    importListBtn: $('import-list-btn'),
+    exportListBtn: $('export-list-btn'),
+    readiness: $('readiness'),
+    background: $('background'),
+    backgroundLabel: $('background-label'),
+    checkHoursLabel: $('check-hours-label'),
+    checkHours: $('check-hours'),
     statusSelect: $('status-select'),
     empty: $('empty'),
     tableWrap: $('table-wrap'),
     headRow: $('head-row'),
     rows: $('rows'),
     lastChecked: $('last-checked'),
+    stats: $('stats'),
     markSeenBtn: $('mark-seen-btn'),
     exportBtn: $('export-btn'),
     refreshBtn: $('refresh-btn'),
@@ -111,8 +142,12 @@
     return ph;
   }
 
+  function listEntries() {
+    return state.data.entries.filter((e) => (e.lists || ['main']).includes(state.data.activeList));
+  }
+
   function trackedKeys() {
-    return new Set(state.data.entries.map((e) => `${e.source}:${e.projectId}`));
+    return new Set(listEntries().map((e) => `${e.source}:${e.projectId}`));
   }
 
   function fillSelect(select, options, selected) {
@@ -143,6 +178,7 @@
     el.searchLabel.textContent = t('search.label');
     el.searchInput.placeholder = t('search.placeholder');
     el.searchBtn.textContent = t('search.button');
+    el.closeResults.textContent = t('search.close');
     fillSelect(
       el.sortSelect,
       ['relevance', 'downloads', 'popular', 'updated'].map((key) => [key, t(`sort.${key}`)]),
@@ -166,24 +202,64 @@
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', String(active));
     }
-    el.headRow.textContent = '';
-    for (const key of ['name', 'type', 'source', 'lastUpdate', 'version', 'minecraft', 'channel']) {
-      const th = h('th', null, t(`column.${key}`));
-      th.scope = 'col';
-      el.headRow.appendChild(th);
-    }
-    const emptyTh = h('th');
-    emptyTh.scope = 'col';
-    const sr = h('span', 'sr-only', t('row.remove'));
-    emptyTh.appendChild(sr);
-    el.headRow.appendChild(emptyTh);
+    renderHead();
+    el.backgroundLabel.textContent = t('settings.background');
+    el.background.checked = state.data.settings.background === true;
+    el.checkHoursLabel.textContent = t('settings.checkHours');
+    fillSelect(
+      el.checkHours,
+      [1, 3, 6, 12, 24].map((n) => [String(n), t('settings.hours', { count: n })]),
+      String(state.data.settings.checkHours || 6),
+    );
+    el.newListBtn.textContent = t('list.new');
+    el.createListBtn.textContent = t('list.create');
+    el.newListName.placeholder = t('list.name');
+    el.deleteListBtn.textContent = t('list.delete');
+    el.importModsBtn.textContent = t('action.importMods');
+    el.importListBtn.textContent = t('action.importList');
+    el.exportListBtn.textContent = t('action.exportList');
     el.markSeenBtn.textContent = t('action.markAllSeen');
     el.exportBtn.textContent = t('action.export');
   }
 
+  function renderHead() {
+    el.headRow.textContent = '';
+    for (const key of SORT_KEYS) {
+      const th = h('th');
+      th.scope = 'col';
+      const active = state.sort.key === key;
+      const arrow = active ? (state.sort.dir > 0 ? ' ▲' : ' ▼') : '';
+      const btn = h('button', 'sort-head', t(`column.${key}`) + arrow);
+      btn.type = 'button';
+      btn.addEventListener('click', () => {
+        // Text columns start A-Z, dates, versions and counts start newest/largest.
+        const first = ['name', 'type', 'source', 'channel'].includes(key) ? 1 : -1;
+        state.sort = { key, dir: active ? -state.sort.dir : first };
+        renderHead();
+        renderTable();
+      });
+      th.appendChild(btn);
+      if (active) th.setAttribute('aria-sort', state.sort.dir > 0 ? 'ascending' : 'descending');
+      el.headRow.appendChild(th);
+    }
+    const actionsTh = h('th');
+    actionsTh.scope = 'col';
+    actionsTh.appendChild(h('span', 'sr-only', t('row.remove')));
+    el.headRow.appendChild(actionsTh);
+  }
+
+  function listName(list) {
+    return list.name || t('list.main');
+  }
+
   // The version list depends on the entries, so it is rebuilt with the table.
   function renderFilters() {
-    const versions = collectVersions(state.data.entries);
+    fillSelect(el.listSelect, state.data.lists.map((l) => [l.id, listName(l)]), state.data.activeList);
+    el.listSelect.setAttribute('aria-label', t('list.label'));
+    el.deleteListBtn.disabled = state.data.activeList === 'main';
+    fillSelect(el.loaderSelect, [['', t('filter.allLoaders')], ...LOADERS], state.loaderFilter);
+    el.loaderSelect.setAttribute('aria-label', t('filter.loader'));
+    const versions = collectVersions(listEntries());
     if (state.versionFilter && !versions.includes(state.versionFilter)) state.versionFilter = '';
     fillSelect(
       el.versionSelect,
@@ -199,7 +275,27 @@
     el.statusSelect.setAttribute('aria-label', t('filter.status'));
   }
 
+  function resultItem(r, tracked) {
+    const li = h('li', 'result');
+    li.appendChild(icon(r.iconUrl, r.name));
+    const body = h('div', 'result-body');
+    body.appendChild(h('div', 'result-name', r.name));
+    const summary = r.summary || '';
+    const downloads = Number.isFinite(r.downloads) ? `${t('details.downloads', { count: formatCount(r.downloads) })} · ` : '';
+    body.appendChild(h('div', 'result-summary', downloads + summary));
+    li.appendChild(body);
+    li.appendChild(h('span', 'badge source', r.source === 'curseforge' ? 'CurseForge' : 'Modrinth'));
+    const isTracked = tracked.has(`${r.source}:${r.projectId}`);
+    const btn = h('button', isTracked ? '' : 'primary', isTracked ? t('search.tracked') : t('search.add'));
+    btn.type = 'button';
+    btn.disabled = isTracked;
+    if (!isTracked) btn.addEventListener('click', () => onAdd(r, btn));
+    li.appendChild(btn);
+    return li;
+  }
+
   function renderResults() {
+    const scrollTop = el.results.scrollTop; // adding an entry rebuilds the list; keep the position
     el.results.textContent = '';
     el.resultsMessage.hidden = true;
     if (state.results === null) {
@@ -220,24 +316,8 @@
       return;
     }
     const tracked = trackedKeys();
-    for (const r of state.results) {
-      const li = h('li', 'result');
-      li.appendChild(icon(r.iconUrl, r.name));
-      const body = h('div', 'result-body');
-      body.appendChild(h('div', 'result-name', r.name));
-      const summary = r.summary || '';
-      const downloads = Number.isFinite(r.downloads) ? `${t('details.downloads', { count: formatCount(r.downloads) })} · ` : '';
-      body.appendChild(h('div', 'result-summary', downloads + summary));
-      li.appendChild(body);
-      li.appendChild(h('span', 'badge source', r.source === 'curseforge' ? 'CurseForge' : 'Modrinth'));
-      const isTracked = tracked.has(`${r.source}:${r.projectId}`);
-      const btn = h('button', isTracked ? '' : 'primary', isTracked ? t('search.tracked') : t('search.add'));
-      btn.type = 'button';
-      btn.disabled = isTracked;
-      if (!isTracked) btn.addEventListener('click', () => onAdd(r, btn));
-      li.appendChild(btn);
-      el.results.appendChild(li);
-    }
+    for (const r of state.results) el.results.appendChild(resultItem(r, tracked));
+    el.results.scrollTop = scrollTop;
   }
 
   function minecraftCell(release) {
@@ -262,73 +342,39 @@
     return h('span', `badge channel-${safe}`, t(`channel.${safe}`));
   }
 
-  function draftOf(entry) {
-    return state.drafts.get(entry.id) || { status: entry.status || 'none', note: entry.note || '' };
+  // Required dependencies of the newest release that the active list does not have.
+  function missingDependencies(entry, have) {
+    const requires = (entry.latest && entry.latest.requires) || [];
+    return requires.filter((id) => !have.has(`${entry.source}:${id}`)).length;
   }
+
+  const detailsUi = {
+    t,
+    h,
+    state,
+    lang,
+    fillSelect,
+    whenSpan,
+    channelBadge,
+    formatCount,
+    errorText,
+    trackedKeys,
+    rerender: () => renderTable(),
+    add: (project) => onAdd(project),
+    saveNote: (id, status, note) => onSaveNote(id, status, note),
+    copy: (text) => onCopy(text),
+  };
 
   function renderDetails(entry) {
     const tr = h('tr', 'details-row');
     const td = h('td');
     td.colSpan = COLUMN_COUNT;
-    const box = h('div', 'details');
-
-    const meta = h('div', 'details-meta');
-    const stats = entry.stats;
-    if (stats && Number.isFinite(stats.downloads)) meta.appendChild(h('span', null, t('details.downloads', { count: formatCount(stats.downloads) })));
-    if (stats && Number.isFinite(stats.followers)) meta.appendChild(h('span', null, t('details.followers', { count: formatCount(stats.followers) })));
-    if (stats && Number.isFinite(stats.likes)) meta.appendChild(h('span', null, t('details.likes', { count: formatCount(stats.likes) })));
-    const gap = averageGapDays(entry.history, HISTORY_SHOWN);
-    if (gap !== null) meta.appendChild(h('span', null, t('details.avgGap', { days: (Math.round(gap * 10) / 10).toLocaleString(lang()) })));
-    box.appendChild(meta);
-
-    box.appendChild(h('h3', null, t('details.history')));
-    const history = Array.isArray(entry.history) ? entry.history.slice(0, HISTORY_SHOWN) : [];
-    if (history.length === 0) {
-      box.appendChild(h('p', 'muted', t('details.noHistory')));
-    } else {
-      const list = h('ul', 'history');
-      for (const r of history) {
-        const li = h('li');
-        li.appendChild(whenSpan(r.publishedAt));
-        li.appendChild(h('span', 'version', r.versionName));
-        li.appendChild(channelBadge(r.channel));
-        li.appendChild(h('span', 'muted', (Array.isArray(r.gameVersions) ? r.gameVersions : []).slice(0, 4).join(', ')));
-        list.appendChild(li);
-      }
-      box.appendChild(list);
-    }
-    if (entry.source === 'curseforge') box.appendChild(h('p', 'help', t('details.historyNote')));
-
-    const form = h('div', 'note-form');
-    const statusLabel = h('label', null, t('details.status'));
-    const statusSelect = document.createElement('select');
-    fillSelect(
-      statusSelect,
-      [['none', t('status.none')], ['queued', t('status.queued')], ['filmed', t('status.filmed')]],
-      draftOf(entry).status,
-    );
-    statusLabel.appendChild(statusSelect);
-    const noteLabel = h('label', 'note-label', t('details.note'));
-    const note = document.createElement('textarea');
-    note.rows = 2;
-    note.maxLength = 1000;
-    note.value = draftOf(entry).note;
-    noteLabel.appendChild(note);
-    const save = h('button', 'primary', t('details.save'));
-    save.type = 'button';
-    const remember = () => state.drafts.set(entry.id, { status: statusSelect.value, note: note.value });
-    statusSelect.addEventListener('change', remember);
-    note.addEventListener('input', remember);
-    save.addEventListener('click', () => onSaveNote(entry.id, statusSelect.value, note.value));
-    form.append(statusLabel, noteLabel, save);
-    box.appendChild(form);
-
-    td.appendChild(box);
+    td.appendChild(globalThis.ModTrackerDetails.build(detailsUi, entry));
     tr.appendChild(td);
     return tr;
   }
 
-  function renderRow(entry, release) {
+  function renderRow(entry, release, have) {
     const tr = document.createElement('tr');
     if (entry.isNew) tr.classList.add('is-new');
     const open = state.expanded.has(entry.id);
@@ -345,6 +391,11 @@
     wrap.appendChild(icon(entry.iconUrl, entry.name));
     wrap.appendChild(h('span', 'entry-name', entry.name));
     if (entry.status && entry.status !== 'none') wrap.appendChild(h('span', `badge status-${entry.status}`, t(`status.${entry.status}`)));
+    const since = entry.filmedAt ? releasesSince(entry, entry.filmedAt) : 0;
+    if (since > 0) wrap.appendChild(h('span', 'badge warn', t('row.sinceFilmed', { count: since })));
+    if (availableUpdate(entry)) wrap.appendChild(h('span', 'badge warn', t('row.updateAvailable')));
+    const missing = missingDependencies(entry, have);
+    if (missing > 0) wrap.appendChild(h('span', 'badge error', t('row.missingDeps', { count: missing })));
     nameTd.appendChild(wrap);
     tr.appendChild(nameTd);
 
@@ -355,7 +406,9 @@
     if (release) {
       updTd.appendChild(whenSpan(release.publishedAt));
     } else if (!entry.error) {
-      updTd.appendChild(h('span', 'muted', t('row.noReleases')));
+      // With a filter on, a match older than the stored history has no release to show.
+      const filtered = state.versionFilter && entry.latest;
+      updTd.appendChild(h('span', 'muted', t(filtered ? 'row.olderRelease' : 'row.noReleases')));
     }
     if (entry.isNew) updTd.appendChild(h('span', 'badge new', t('row.new')));
     if (entry.error) {
@@ -372,6 +425,9 @@
     const chTd = h('td');
     if (release) chTd.appendChild(channelBadge(release.channel));
     tr.appendChild(chTd);
+
+    const downloads = entry.stats && entry.stats.downloads;
+    tr.appendChild(h('td', 'num', Number.isFinite(downloads) ? formatCount(downloads) : ''));
 
     const actTd = h('td', 'actions');
     const link = h('button', 'link', '↗');
@@ -391,37 +447,96 @@
     return tr;
   }
 
+  // Entries of the active list that pass the type and status filters.
+  function baseEntries() {
+    return listEntries().filter((entry) => (state.filter === 'all' || entry.kind === state.filter)
+      && (!state.statusFilter || (entry.status || 'none') === state.statusFilter));
+  }
+
+  function sortValue({ entry, release }, key) {
+    switch (key) {
+      case 'name': return entry.name;
+      case 'type': return entry.kind;
+      case 'source': return entry.source;
+      case 'version': return release ? release.versionName : null;
+      case 'minecraft': {
+        const versions = release ? release.gameVersions.filter((v) => /^\d+\.\d+(\.\d+)?$/.test(v)) : [];
+        return versions.sort(compareVersions)[versions.length - 1] || null;
+      }
+      case 'channel': return release ? release.channel : null;
+      case 'downloads': return entry.stats ? entry.stats.downloads : null;
+      default: return release ? Date.parse(release.publishedAt) : null;
+    }
+  }
+
+  // Rows without a value sort last in both directions.
+  function compareRows(a, b) {
+    const { key, dir } = state.sort;
+    const x = sortValue(a, key);
+    const y = sortValue(b, key);
+    if (x === null || y === null) return (x === null) - (y === null);
+    if (typeof x === 'number') return (x - y) * dir;
+    return (key === 'minecraft' ? compareVersions(x, y) : x.localeCompare(y, lang(), { numeric: true })) * dir;
+  }
+
   // Entries to show, each with the release the row displays: the newest one, or with a
-  // Minecraft version selected, the newest one built for that version.
+  // Minecraft version or loader selected, the newest one built for it.
   function visibleRows() {
     const rows = [];
-    for (const entry of state.data.entries) {
-      if (state.filter !== 'all' && entry.kind !== state.filter) continue;
-      if (state.statusFilter && (entry.status || 'none') !== state.statusFilter) continue;
+    const filtering = state.versionFilter || state.loaderFilter;
+    for (const entry of baseEntries()) {
       let release = entry.latest;
-      if (state.versionFilter) {
-        release = releaseForVersion(entry, state.versionFilter);
-        if (!release) continue;
+      if (filtering) {
+        release = releaseForVersion(entry, state.versionFilter, state.loaderFilter);
+        if (!release && !(state.versionFilter && supports(entry, state.versionFilter, state.loaderFilter))) continue;
       }
       rows.push({ entry, release });
     }
-    if (state.versionFilter) {
-      rows.sort((a, b) => Date.parse(b.release.publishedAt) - Date.parse(a.release.publishedAt));
-    }
-    return rows;
+    return rows.sort(compareRows);
+  }
+
+  // "Can I move to this version?": how many of the listed entries support it.
+  function renderReadiness() {
+    const entries = baseEntries();
+    el.readiness.hidden = !state.versionFilter || entries.length === 0;
+    if (el.readiness.hidden) return;
+    const waiting = entries.filter((e) => !supports(e, state.versionFilter, state.loaderFilter));
+    const loader = LOADERS.find(([id]) => id === state.loaderFilter);
+    const target = loader ? `${state.versionFilter} ${loader[1]}` : state.versionFilter;
+    let text = t('ready.summary', { ready: entries.length - waiting.length, total: entries.length, target });
+    if (waiting.length) text += ` ${t('ready.waiting', { names: waiting.map((e) => e.name).join(', ') })}`;
+    el.readiness.textContent = text;
+    el.readiness.classList.toggle('all-ready', waiting.length === 0);
   }
 
   function renderTable() {
-    const entries = state.data.entries;
+    const entries = listEntries();
     renderFilters();
+    renderReadiness();
     el.rows.textContent = '';
     el.empty.textContent = t('empty.list');
     el.empty.hidden = entries.length > 0;
     el.tableWrap.hidden = entries.length === 0;
-    for (const { entry, release } of visibleRows()) {
-      el.rows.appendChild(renderRow(entry, release));
+    const rows = visibleRows();
+    const have = trackedKeys();
+    for (const { entry, release } of rows) {
+      el.rows.appendChild(renderRow(entry, release, have));
       if (state.expanded.has(entry.id)) el.rows.appendChild(renderDetails(entry));
     }
+    renderStats(rows);
+  }
+
+  // Counts follow the filters: with a Minecraft version selected, each row's release
+  // is the one built for that version, so the channel counts change with it.
+  function renderStats(rows) {
+    const total = listEntries().length;
+    const counts = channelCounts(rows.map((r) => r.release).filter(Boolean));
+    const parts = [t('stats.tracked', { count: total })];
+    if (rows.length !== total) parts.push(t('stats.shown', { count: rows.length }));
+    for (const channel of ['release', 'beta', 'alpha']) {
+      parts.push(`${t(`channel.${channel}`)}: ${counts[channel]}`);
+    }
+    el.stats.textContent = total === 0 ? '' : parts.join(' · ');
   }
 
   function renderFooter() {
@@ -433,7 +548,10 @@
     el.refreshBtn.classList.toggle('busy', state.refreshing);
     el.refreshBtn.textContent = state.refreshing ? t('refresh.busy') : t('refresh.button');
     el.markSeenBtn.disabled = !state.data.entries.some((e) => e.isNew);
-    el.exportBtn.disabled = state.data.entries.length === 0;
+    el.exportBtn.disabled = listEntries().length === 0;
+    el.exportListBtn.disabled = listEntries().length === 0;
+    el.importModsBtn.disabled = state.busyImport;
+    el.importListBtn.disabled = state.busyImport;
   }
 
   // Refresh only the relative-time texts so inputs, search results and the busy button stay untouched.
@@ -466,11 +584,20 @@
     // An empty box is allowed when a sort is chosen: it lists the top projects.
     if (!query && sort === 'relevance') return;
     const seq = ++state.searchSeq;
+    const params = { query, kind: el.kindSelect.value, source: el.sourceSelect.value, sort };
+    state.page = null;
     try {
-      const res = await window.api.search(query, el.kindSelect.value, el.sourceSelect.value, sort);
+      const res = await window.api.search(params.query, params.kind, params.source, params.sort, 0);
       if (seq !== state.searchSeq) return;
-      state.results = res && res.error ? String(res.error) : (res && Array.isArray(res.results) ? res.results : []);
+      if (res && Array.isArray(res.results)) {
+        state.results = res.results;
+        state.page = { params, offset: res.results.length, done: res.results.length < PAGE_SIZE, loading: false };
+      } else {
+        state.results = res && res.error ? String(res.error) : [];
+      }
       renderResults();
+      el.results.scrollTop = 0;
+      maybeLoadMore();
     } catch (err) {
       if (seq !== state.searchSeq) return;
       state.results = 'UNKNOWN';
@@ -478,12 +605,112 @@
     }
   }
 
+  // Infinite scroll: when the list is scrolled near its end, fetch and append the next page.
+  async function loadMore() {
+    const page = state.page;
+    if (!page || page.done || page.loading || !Array.isArray(state.results)) return;
+    page.loading = true;
+    const seq = state.searchSeq;
+    const loading = h('li', 'result loading', t('search.loadingMore'));
+    el.results.appendChild(loading);
+    try {
+      const { query, kind, source, sort } = page.params;
+      const res = await window.api.search(query, kind, source, sort, page.offset);
+      if (seq !== state.searchSeq) return;
+      if (res && Array.isArray(res.results)) {
+        const seen = new Set(state.results.map((r) => `${r.source}:${r.projectId}`));
+        const fresh = res.results.filter((r) => !seen.has(`${r.source}:${r.projectId}`));
+        page.offset += res.results.length;
+        page.done = res.results.length < PAGE_SIZE;
+        state.results = state.results.concat(fresh);
+        const tracked = trackedKeys();
+        for (const r of fresh) el.results.insertBefore(resultItem(r, tracked), loading);
+      } else {
+        page.done = true;
+        showStatus(errorText(res && res.error ? String(res.error) : 'UNKNOWN'));
+      }
+    } catch (err) {
+      page.done = true;
+      showFailure();
+    } finally {
+      page.loading = false;
+      loading.remove();
+    }
+    // A page that added nothing visible can leave the list short of a scrollbar: check again.
+    maybeLoadMore();
+  }
+
+  function maybeLoadMore() {
+    const box = el.results;
+    if (box.scrollTop + box.clientHeight >= box.scrollHeight - LOAD_MORE_MARGIN) loadMore();
+  }
+
   async function onAdd(result, btn) {
-    btn.disabled = true;
+    if (btn) btn.disabled = true;
     try {
       applyData(await window.api.addEntry(result));
     } catch (err) {
-      btn.disabled = false;
+      if (btn) btn.disabled = false;
+      showFailure();
+    }
+  }
+
+  async function onCopy(text) {
+    try {
+      if (await window.api.copyText(text)) showStatus(t('details.copied'));
+    } catch (err) {
+      showFailure();
+    }
+  }
+
+  async function runListAction(action) {
+    try {
+      applyData(await action());
+    } catch (err) {
+      showFailure();
+    }
+  }
+
+  async function onCreateList() {
+    const name = el.newListName.value.trim();
+    if (!name) return;
+    el.newListName.value = '';
+    el.newListForm.hidden = true;
+    await runListAction(() => window.api.createList(name));
+  }
+
+  async function onDeleteList() {
+    const list = state.data.lists.find((l) => l.id === state.data.activeList);
+    if (!list || list.id === 'main' || !window.confirm(t('list.confirmDelete', { name: list.name }))) return;
+    await runListAction(() => window.api.deleteList(list.id));
+  }
+
+  async function onImport(call, message) {
+    if (state.busyImport) return;
+    state.busyImport = true;
+    renderFooter();
+    showStatus(t('import.working'));
+    try {
+      const res = await call();
+      if (res.canceled) showStatus('');
+      else if (res.error) showStatus(res.error === 'BAD_FILE' ? t('import.badFile') : errorText(res.error));
+      else {
+        applyData(res.data);
+        showStatus(message(res));
+      }
+    } catch (err) {
+      showFailure();
+    } finally {
+      state.busyImport = false;
+      renderFooter();
+    }
+  }
+
+  async function onExportList() {
+    try {
+      const res = await window.api.exportList();
+      if (res && !res.canceled) showStatus(t('export.saved', { path: res.path }));
+    } catch (err) {
       showFailure();
     }
   }
@@ -564,6 +791,8 @@
         curseforgeApiKey: el.apiKey.value.trim(),
         theme: state.data.settings.theme,
         autoRefresh: state.data.settings.autoRefresh,
+        background: state.data.settings.background,
+        checkHours: state.data.settings.checkHours,
         ...overrides,
       }));
     } catch (err) {
@@ -573,6 +802,13 @@
 
   function bind() {
     el.searchForm.addEventListener('submit', onSearch);
+    el.results.addEventListener('scroll', maybeLoadMore);
+    el.closeResults.addEventListener('click', () => {
+      state.searchSeq += 1; // drop any page still on its way
+      state.results = null;
+      state.page = null;
+      renderResults();
+    });
     el.refreshBtn.addEventListener('click', onRefresh);
     el.markSeenBtn.addEventListener('click', onMarkAllSeen);
     el.exportBtn.addEventListener('click', onExport);
@@ -599,6 +835,35 @@
         renderTable();
       });
     }
+    el.loaderSelect.addEventListener('change', () => {
+      state.loaderFilter = el.loaderSelect.value;
+      renderTable();
+    });
+    el.background.addEventListener('change', () => saveSettings({ background: el.background.checked }));
+    el.checkHours.addEventListener('change', () => saveSettings({ checkHours: Number(el.checkHours.value) }));
+    el.listSelect.addEventListener('change', () => {
+      state.versionFilter = '';
+      runListAction(() => window.api.setActiveList(el.listSelect.value));
+    });
+    el.newListBtn.addEventListener('click', () => {
+      el.newListForm.hidden = !el.newListForm.hidden;
+      if (!el.newListForm.hidden) el.newListName.focus();
+    });
+    el.createListBtn.addEventListener('click', onCreateList);
+    el.newListName.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') onCreateList();
+    });
+    el.deleteListBtn.addEventListener('click', onDeleteList);
+    el.exportListBtn.addEventListener('click', onExportList);
+    el.importListBtn.addEventListener('click', () => onImport(
+      () => window.api.importList(),
+      (res) => t('import.list', { count: res.count }),
+    ));
+    el.importModsBtn.addEventListener('click', () => onImport(
+      () => window.api.importMods(),
+      (res) => t('import.mods', { found: res.found, total: res.total })
+        + (res.unknown.length ? ` ${t('import.unknown', { names: res.unknown.slice(0, 5).join(', ') })}` : ''),
+    ));
     el.versionSelect.addEventListener('change', () => {
       state.versionFilter = el.versionSelect.value;
       renderTable();
@@ -612,6 +877,8 @@
   async function init() {
     bind();
     render();
+    // A background check changed the stored data.
+    if (window.api.onChanged) window.api.onChanged(() => runListAction(() => window.api.getState()));
     setInterval(tickTimes, 60000);
     try {
       applyData(await window.api.getState());

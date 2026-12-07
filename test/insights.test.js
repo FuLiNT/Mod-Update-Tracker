@@ -49,3 +49,11 @@ test('averageGapDays is null with fewer than two valid dates', () => {
   assert.equal(averageGapDays([rel('2026-01-01T00:00:00Z'), rel('nope')]), null);
   assert.equal(averageGapDays(undefined), null);
 });
+
+const { channelCounts } = require('../src/shared/insights');
+
+test('channelCounts counts per channel, unknown counts as release', () => {
+  const rs = [{ channel: 'release' }, { channel: 'beta' }, { channel: 'beta' }, { channel: 'alpha' }, { channel: 'weird' }, {}];
+  assert.deepEqual(channelCounts(rs), { release: 3, beta: 2, alpha: 1 });
+  assert.deepEqual(channelCounts([]), { release: 0, beta: 0, alpha: 0 });
+});

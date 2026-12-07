@@ -1,6 +1,7 @@
 'use strict';
 
 const { makeError, codeForStatus } = require('./errors');
+const { htmlToText, compatOf } = require('./text');
 
 const BASE = 'https://api.curseforge.com/v1';
 // Minecraft game id and class ids. Confirmed via the CurseForge SDK constants
@@ -13,6 +14,7 @@ const SEARCH_LIMIT = 20;
 // ModsSearchSortField numbers (docs list 1-12 without names; these come from third-party SDKs):
 // 2 = popularity, 3 = last updated, 6 = total downloads.
 const SORT_FIELD = { downloads: 6, popular: 2, updated: 3 };
+const LOADER = /^(forge|fabric|neoforge|quilt)$/i;
 const MC_VERSION = /^\d+\.\d+(\.\d+)?$/;
 
 /**
@@ -37,10 +39,10 @@ function requireKey(apiKey) {
  * @param {FetchFn} fetchFn
  * @returns {Promise<any>}
  */
-async function getJson(url, apiKey, fetchFn) {
+async function getJson(url, apiKey, fetchFn, init = {}) {
   let res;
   try {
-    res = await fetchFn(url, { headers: { 'x-api-key': apiKey, Accept: 'application/json' } });
+    res = await fetchFn(url, { ...init, headers: { 'x-api-key': apiKey, Accept: 'application/json', ...init.headers } });
   } catch (e) {
     throw makeError('NETWORK', e && e.message);
   }
@@ -60,15 +62,16 @@ async function getJson(url, apiKey, fetchFn) {
  * @param {string} apiKey
  * @param {FetchFn} fetchFn
  * @param {'relevance'|'downloads'|'popular'|'updated'} [sort]
+ * @param {number} [offset] number of results to skip (paging)
  * @returns {Promise<SearchResult[]>}
  */
-async function search(query, kind, apiKey, fetchFn, sort = 'relevance') {
+async function search(query, kind, apiKey, fetchFn, sort = 'relevance', offset = 0) {
   const text = typeof query === 'string' ? query.trim() : '';
   const sortField = SORT_FIELD[sort];
   if (text === '' && !sortField) return [];
   const key = requireKey(apiKey);
   const classId = kind === 'modpack' ? CLASS_ID_MODPACKS : CLASS_ID_MODS;
-  let url = `${BASE}/mods/search?gameId=${MINECRAFT_GAME_ID}&classId=${classId}&pageSize=${SEARCH_LIMIT}`;
+  let url = `${BASE}/mods/search?gameId=${MINECRAFT_GAME_ID}&classId=${classId}&pageSize=${SEARCH_LIMIT}&index=${offset}`;
   if (text) url += `&searchFilter=${encodeURIComponent(text)}`;
   if (sortField) url += `&sortField=${sortField}&sortOrder=desc`;
   const body = await getJson(url, key, fetchFn);
@@ -112,11 +115,17 @@ const HISTORY_LIMIT = 50;
 function toRelease(f) {
   const channel = f.releaseType === 2 ? 'beta' : f.releaseType === 3 ? 'alpha' : 'release';
   const versions = Array.isArray(f.gameVersions) ? f.gameVersions : [];
+  const dependencies = Array.isArray(f.dependencies) ? f.dependencies : [];
   return {
+    id: f.id === undefined || f.id === null ? null : String(f.id),
     versionName: f.displayName || f.fileName,
     publishedAt: f.fileDate,
     gameVersions: versions.filter((v) => typeof v === 'string' && MC_VERSION.test(v)),
     channel,
+    // CurseForge mixes loader names into gameVersions.
+    loaders: versions.filter((v) => typeof v === 'string' && LOADER.test(v)).map((v) => v.toLowerCase()),
+    // relationType 3 = required dependency.
+    requires: dependencies.filter((d) => d && d.relationType === 3).map((d) => String(d.modId)),
   };
 }
 
@@ -167,9 +176,46 @@ async function getInfo(projectId, apiKey, fetchFn) {
   return {
     latest: releases[0] || null,
     history: releases.slice(0, HISTORY_LIMIT),
+    compat: compatOf(releases),
     stats: Number.isFinite(downloads) && Number.isFinite(likes) ? { downloads, likes } : null,
     url: typeof url === 'string' && url.startsWith('https://') ? url : null,
   };
 }
 
-module.exports = { search, getLatest, getInfo };
+/**
+ * Changelog of one file, as plain text.
+ * @param {string} projectId
+ * @param {string} fileId
+ * @param {string} apiKey
+ * @param {FetchFn} fetchFn
+ * @returns {Promise<string>}
+ */
+async function getChangelog(projectId, fileId, apiKey, fetchFn) {
+  const key = requireKey(apiKey);
+  const url = `${BASE}/mods/${encodeURIComponent(projectId)}/files/${encodeURIComponent(fileId)}/changelog`;
+  const body = await getJson(url, key, fetchFn);
+  return htmlToText(body && body.data);
+}
+
+/**
+ * Names and icons of several projects.
+ * @param {string[]} ids
+ * @param {string} apiKey
+ * @param {FetchFn} fetchFn
+ */
+async function getProjects(ids, apiKey, fetchFn) {
+  const key = requireKey(apiKey);
+  const body = await getJson(`${BASE}/mods`, key, fetchFn, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ modIds: ids.map(Number).filter(Number.isInteger) }),
+  });
+  return (Array.isArray(body && body.data) ? body.data : []).map((m) => ({
+    projectId: String(m.id),
+    name: m.name,
+    kind: m.classId === CLASS_ID_MODPACKS ? 'modpack' : 'mod',
+    iconUrl: (m.logo && m.logo.thumbnailUrl) || null,
+  }));
+}
+
+module.exports = { search, getLatest, getInfo, getChangelog, getProjects };

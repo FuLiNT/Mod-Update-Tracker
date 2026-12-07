@@ -107,8 +107,8 @@ test('refreshAll sets lastCheckedAt and persists', async () => {
 test('saveSettings persists only known settings, trims the key', async () => {
   const { handlers, store } = setup(fakeFetch({}));
   const data = await handlers.saveSettings({ language: 'tr', curseforgeApiKey: '  abc  ', evil: 1 });
-  assert.deepEqual(data.settings, { language: 'tr', curseforgeApiKey: 'abc', theme: 'dark', autoRefresh: true });
-  assert.deepEqual(store.load().settings, { language: 'tr', curseforgeApiKey: 'abc', theme: 'dark', autoRefresh: true });
+  assert.deepEqual(data.settings, { language: 'tr', curseforgeApiKey: 'abc', theme: 'dark', autoRefresh: true, background: false, checkHours: 6 });
+  assert.deepEqual(store.load().settings, { language: 'tr', curseforgeApiKey: 'abc', theme: 'dark', autoRefresh: true, background: false, checkHours: 6 });
   const bad = await handlers.saveSettings({ language: 'fr', curseforgeApiKey: 42 });
   assert.equal(bad.settings.language, 'en');
   assert.equal(bad.settings.curseforgeApiKey, '');
@@ -189,7 +189,7 @@ test('refreshAll mid-flight does not revert remove, add, or settings changes', a
   const ids = data.entries.map((e) => e.id).sort();
   assert.deepEqual(ids, ['modrinth:a', 'modrinth:c']);
   assert.equal(data.entries.find((e) => e.id === 'modrinth:a').latest.publishedAt, dates.a);
-  assert.deepEqual(data.settings, { language: 'tr', curseforgeApiKey: 'newkey', theme: 'dark', autoRefresh: true });
+  assert.deepEqual(data.settings, { language: 'tr', curseforgeApiKey: 'newkey', theme: 'dark', autoRefresh: true, background: false, checkHours: 6 });
   assert.equal(data.lastCheckedAt, NOW.toISOString());
   const persisted = store.load();
   assert.deepEqual(persisted.entries.map((e) => e.id).sort(), ['modrinth:a', 'modrinth:c']);
@@ -355,4 +355,16 @@ test('search passes a valid sort through and falls back to relevance', async () 
   await handlers.search('jei', 'mod', 'modrinth', 'nonsense');
   assert.ok(urls[0].includes('index=downloads'));
   assert.ok(urls[1].includes('index=relevance'));
+});
+
+test('search validates the paging offset', async () => {
+  const urls = [];
+  const fetchFn = async (url) => { urls.push(url); return jsonResponse({ hits: [] }); };
+  const { handlers } = setup(fetchFn);
+  await handlers.search('jei', 'mod', 'modrinth', 'relevance', 40);
+  for (const bad of [-5, 1.5, '20', NaN, null, undefined]) await handlers.search('jei', 'mod', 'modrinth', 'relevance', bad);
+  await handlers.search('jei', 'mod', 'modrinth', 'relevance', 10 ** 9);
+  assert.ok(urls[0].includes('offset=40'));
+  for (const u of urls.slice(1, 7)) assert.ok(u.includes('offset=0'), u);
+  assert.ok(urls[7].includes('offset=5000'));
 });

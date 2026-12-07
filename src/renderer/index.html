@@ -31,6 +31,9 @@
       <label for="theme-select" id="theme-label"></label>
       <select id="theme-select"></select>
       <label class="check"><input id="auto-refresh" type="checkbox"><span id="auto-refresh-label"></span></label>
+      <label class="check"><input id="background" type="checkbox"><span id="background-label"></span></label>
+      <label for="check-hours" id="check-hours-label"></label>
+      <select id="check-hours"></select>
     </div>
   </section>
 
@@ -52,9 +55,24 @@
   <div id="status" class="status" role="status" aria-live="polite"></div>
 
   <section id="results-panel" class="panel" hidden>
+    <div class="results-head"><button type="button" id="close-results" class="small"></button></div>
     <ul id="results" class="results"></ul>
     <p id="results-message" class="help" hidden></p>
   </section>
+
+  <div class="filters list-bar">
+    <select id="list-select"></select>
+    <button type="button" id="new-list-btn"></button>
+    <span id="new-list-form" class="row" hidden>
+      <input id="new-list-name" type="text" maxlength="40" autocomplete="off">
+      <button type="button" id="create-list-btn" class="primary"></button>
+    </span>
+    <button type="button" id="delete-list-btn"></button>
+    <span class="spacer"></span>
+    <button type="button" id="import-mods-btn"></button>
+    <button type="button" id="import-list-btn"></button>
+    <button type="button" id="export-list-btn"></button>
+  </div>
 
   <div class="filters">
     <nav class="tabs" id="filter-tabs" role="group">
@@ -63,10 +81,12 @@
       <button type="button" class="tab" data-filter="modpack"></button>
     </nav>
     <select id="version-select"></select>
+    <select id="loader-select"></select>
     <select id="status-select"></select>
   </div>
 
   <main>
+    <p id="readiness" class="readiness" hidden></p>
     <p id="empty" class="empty" hidden></p>
     <div class="table-wrap" id="table-wrap">
       <table>
@@ -79,7 +99,10 @@
   </main>
 
   <footer class="app-footer">
-    <span id="last-checked"></span>
+    <div class="footer-info">
+      <span id="stats"></span>
+      <span id="last-checked"></span>
+    </div>
     <div class="footer-actions">
       <button type="button" id="mark-seen-btn"></button>
       <button type="button" id="export-btn"></button>
@@ -92,6 +115,7 @@
   <script src="../shared/i18n.js"></script>
   <script src="../shared/relativeTime.js"></script>
   <script src="../shared/insights.js"></script>
+  <script src="details.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

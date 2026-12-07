@@ -27,11 +27,12 @@ function unknownSource(source) {
  * @param {Settings} settings
  * @param {FetchFn} fetchFn
  * @param {'relevance'|'downloads'|'popular'|'updated'} [sort]
+ * @param {number} [offset]
  * @returns {Promise<SearchResult[]>}
  */
-async function search(source, query, kind, settings, fetchFn, sort = 'relevance') {
-  if (source === 'modrinth') return modrinth.search(query, kind, fetchFn, sort);
-  if (source === 'curseforge') return curseforge.search(query, kind, settings && settings.curseforgeApiKey, fetchFn, sort);
+async function search(source, query, kind, settings, fetchFn, sort = 'relevance', offset = 0) {
+  if (source === 'modrinth') return modrinth.search(query, kind, fetchFn, sort, offset);
+  if (source === 'curseforge') return curseforge.search(query, kind, settings && settings.curseforgeApiKey, fetchFn, sort, offset);
   return unknownSource(source);
 }
 
@@ -62,4 +63,32 @@ async function getInfo(source, projectId, settings, fetchFn) {
   return unknownSource(source);
 }
 
-module.exports = { search, getLatest, getInfo };
+/**
+ * Changelog text of one release.
+ * @param {string} source
+ * @param {string} projectId
+ * @param {string} releaseId
+ * @param {Settings} settings
+ * @param {FetchFn} fetchFn
+ */
+async function getChangelog(source, projectId, releaseId, settings, fetchFn) {
+  if (source === 'modrinth') return modrinth.getChangelog(releaseId, fetchFn);
+  if (source === 'curseforge') return curseforge.getChangelog(projectId, releaseId, settings && settings.curseforgeApiKey, fetchFn);
+  return unknownSource(source);
+}
+
+/**
+ * Names and icons of several projects of one source.
+ * @param {string} source
+ * @param {string[]} ids
+ * @param {Settings} settings
+ * @param {FetchFn} fetchFn
+ */
+async function getProjects(source, ids, settings, fetchFn) {
+  if (ids.length === 0) return [];
+  if (source === 'modrinth') return modrinth.getProjects(ids, fetchFn);
+  if (source === 'curseforge') return curseforge.getProjects(ids, settings && settings.curseforgeApiKey, fetchFn);
+  return unknownSource(source);
+}
+
+module.exports = { search, getLatest, getInfo, getChangelog, getProjects };

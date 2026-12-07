@@ -1,6 +1,6 @@
 # Mod Update Tracker
 
-A small Windows desktop app (Electron) that shows when your tracked Minecraft mods and modpacks were last updated. Search Modrinth and CurseForge, add the projects you care about, and see the latest release date, version, Minecraft version and release channel in one table sorted by most recent update (the columns are not clickable). One button refreshes the whole list.
+A small Windows desktop app (Electron) that shows when your tracked Minecraft mods and modpacks were last updated. Search Modrinth and CurseForge, add the projects you care about, and see the latest release date, version, Minecraft version and release channel in one table sorted by most recent update. One button refreshes the whole list.
 
 ## Features
 
@@ -11,6 +11,14 @@ A small Windows desktop app (Electron) that shows when your tracked Minecraft mo
 - **Video status and notes:** mark an entry as Queued or Filmed and keep a note. Filter the list by status.
 - **Open project page** (the arrow button on each row; only modrinth.com and curseforge.com links open) and **Export CSV** for the whole list.
 - **Settings:** language (English or Turkish), dark or light theme, and refresh-on-start (on by default).
+- **Search:** sort by best match, downloads, popularity or last update (leave the box empty to browse the top projects); results load more as you scroll.
+- **Import a mods folder:** pick your `mods` folder and the files Modrinth recognises are added, with an "Update available" mark when a newer build exists for the same Minecraft version and loader.
+- **Version upgrade check:** choose a Minecraft version (and optionally a loader) to see how many entries are ready and which are still waiting.
+- **Changelogs, dependencies, modpack contents:** open an entry's details. Missing required dependencies are flagged and can be added from there. Modpack contents are available for Modrinth packs only.
+- **Several lists:** keep one list per server or profile. Export a list to a file and import it elsewhere (the API key is never included).
+- **Video helpers:** marking an entry as Filmed records the date and shows how many releases came after; "Copy info" puts name, version and link on the clipboard.
+- **Sortable columns** and a footer count of tracked, shown and per-channel entries.
+- **Background checks (off by default):** the app stays in the tray when closed, checks every 1 to 24 hours and shows a Windows notification for new updates.
 
 ## Requirements
 
@@ -39,7 +47,7 @@ CurseForge requires an API key. It is free.
 2. Create or copy an API key.
 3. In the app, open Settings and paste the key into the CurseForge API key field, then save.
 
-**Security note: the key is stored in PLAIN TEXT.** It is saved in `tracker-data.json` in the Electron user-data folder. Anyone who can read your user profile can read the key. Do not share that file.
+**Security note:** the key is saved in `tracker-data.json`, encrypted with Windows' per-user protection (Electron `safeStorage`). Programs running as your Windows user can still decrypt it. If encryption is unavailable it is stored in plain text. Do not share that file.
 
 ## Where your data lives
 
@@ -72,7 +80,8 @@ Requests time out after 15 seconds and show a network error.
 - CurseForge search and refresh both require an API key. Without a key, searching CurseForge returns a "no API key" error. Existing CurseForge entries show a "key missing" error badge on refresh and keep their last known data. Modrinth entries are unaffected.
 - The CurseForge IDs used (game 432, mod class 6, modpack class 4471) come from third-party SDKs and could not be verified live without a key. To verify them, call `GET https://api.curseforge.com/v1/categories?gameId=432&classesOnly=true` with your key in the `x-api-key` header and check the class IDs.
 - Each entry has exactly one source (Modrinth or CurseForge). The same project on both sites is not merged.
-- There are no background checks and no notifications. Refresh manually.
+- Background checks run only while the app is running (in the tray); it does not start with Windows.
+- Importing a mods folder identifies files through Modrinth only; CurseForge-only mods are listed as not found.
 - The portable build is unsigned.
 - Version filtering and history only know the releases the site reports: Modrinth up to 50 versions, CurseForge its latest files. An older build for a version may be missing on CurseForge.
 - The exported CSV is UTF-8 with a byte-order mark so Excel reads Turkish characters. The Minecraft version column joins versions with spaces.

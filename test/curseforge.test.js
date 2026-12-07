@@ -97,6 +97,7 @@ test('getLatest: picks newest fileDate, filters versions, maps channel, sends ke
   assert.equal(f.calls[0].init.headers['x-api-key'], KEY);
   assert.deepEqual(out, {
     versionName: 'new', publishedAt: '2024-06-01T00:00:00Z', gameVersions: ['1.20.4', '1.21'], channel: 'beta',
+    id: null, loaders: ['forge', 'fabric'], requires: [],
   });
 });
 
@@ -197,4 +198,12 @@ test('search: empty query without a sort makes no request', async () => {
   const f = fakeFetch({ body: {} });
   assert.deepEqual(await cf.search('', 'mod', KEY, f), []);
   assert.equal(f.calls.length, 0);
+});
+
+test('search: offset becomes the index paging parameter', async () => {
+  const f = fakeFetch({ body: { data: [] } });
+  await cf.search('x', 'mod', KEY, f);
+  await cf.search('x', 'mod', KEY, f, 'relevance', 40);
+  assert.ok(f.calls[0].url.includes('index=0'));
+  assert.ok(f.calls[1].url.includes('index=40'));
 });

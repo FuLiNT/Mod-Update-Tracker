@@ -1,6 +1,7 @@
 'use strict';
 
 const { makeError, codeForStatus } = require('./errors');
+const { compatOf } = require('./text');
 const { version } = require('../../../package.json');
 
 const BASE = 'https://api.modrinth.com/v2';
@@ -20,10 +21,10 @@ const HEADERS = { 'User-Agent': `ModUpdateTracker/${version} (desktop app)` };
  * @param {FetchFn} fetchFn
  * @returns {Promise<any>}
  */
-async function getJson(url, fetchFn) {
+async function getJson(url, fetchFn, init = {}) {
   let res;
   try {
-    res = await fetchFn(url, { headers: HEADERS });
+    res = await fetchFn(url, { ...init, headers: { ...HEADERS, ...init.headers } });
   } catch (e) {
     throw makeError('NETWORK', e && e.message);
   }
@@ -42,15 +43,16 @@ async function getJson(url, fetchFn) {
  * @param {'mod'|'modpack'} kind
  * @param {FetchFn} fetchFn
  * @param {'relevance'|'downloads'|'popular'|'updated'} [sort]
+ * @param {number} [offset] number of results to skip (paging)
  * @returns {Promise<SearchResult[]>}
  */
-async function search(query, kind, fetchFn, sort = 'relevance') {
+async function search(query, kind, fetchFn, sort = 'relevance', offset = 0) {
   const text = typeof query === 'string' ? query.trim() : '';
   const index = INDEX_FOR_SORT[sort] || 'relevance';
   // Without a sort, an empty query has nothing to rank; with one it lists the top projects.
   if (text === '' && index === 'relevance') return [];
   const facets = JSON.stringify([[`project_type:${kind}`]]);
-  const url = `${BASE}/search?query=${encodeURIComponent(text)}&facets=${encodeURIComponent(facets)}&index=${index}&limit=${SEARCH_LIMIT}`;
+  const url = `${BASE}/search?query=${encodeURIComponent(text)}&facets=${encodeURIComponent(facets)}&index=${index}&limit=${SEARCH_LIMIT}&offset=${offset}`;
   const body = await getJson(url, fetchFn);
   const hits = Array.isArray(body && body.hits) ? body.hits : [];
   return hits.map((h) => ({
@@ -68,11 +70,15 @@ const HISTORY_LIMIT = 50;
 
 function toRelease(v) {
   const channel = v.version_type === 'beta' || v.version_type === 'alpha' ? v.version_type : 'release';
+  const dependencies = Array.isArray(v.dependencies) ? v.dependencies : [];
   return {
+    id: v.id || null,
     versionName: v.version_number || v.name,
     publishedAt: v.date_published,
     gameVersions: Array.isArray(v.game_versions) ? v.game_versions : [],
     channel,
+    loaders: Array.isArray(v.loaders) ? v.loaders : [],
+    requires: dependencies.filter((d) => d && d.dependency_type === 'required' && d.project_id).map((d) => d.project_id),
   };
 }
 
@@ -121,9 +127,93 @@ async function getInfo(projectId, fetchFn) {
   return {
     latest: releases[0] || null,
     history: releases.slice(0, HISTORY_LIMIT),
+    compat: compatOf(releases),
     stats,
     url: `https://modrinth.com/project/${encodeURIComponent(projectId)}`,
   };
 }
 
-module.exports = { search, getLatest, getInfo };
+/**
+ * Changelog text (Markdown) of one version.
+ * @param {string} versionId
+ * @param {FetchFn} fetchFn
+ * @returns {Promise<string>}
+ */
+async function getChangelog(versionId, fetchFn) {
+  const body = await getJson(`${BASE}/version/${encodeURIComponent(versionId)}`, fetchFn);
+  return (body && typeof body.changelog === 'string' && body.changelog) || '';
+}
+
+/**
+ * Names, types and icons of several projects.
+ * @param {string[]} ids
+ * @param {FetchFn} fetchFn
+ * @returns {Promise<{projectId: string, name: string, kind: 'mod'|'modpack', iconUrl: string|null}[]>}
+ */
+async function getProjects(ids, fetchFn) {
+  const out = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = encodeURIComponent(JSON.stringify(ids.slice(i, i + 100)));
+    const body = await getJson(`${BASE}/projects?ids=${chunk}`, fetchFn);
+    for (const p of Array.isArray(body) ? body : []) {
+      out.push({
+        projectId: p.id,
+        name: p.title,
+        kind: p.project_type === 'modpack' ? 'modpack' : 'mod',
+        iconUrl: p.icon_url || null,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * What the newest version of a modpack ships: Modrinth projects plus loose files.
+ * @param {string} projectId
+ * @param {FetchFn} fetchFn
+ * @returns {Promise<{projectIds: string[], files: string[]}>}
+ */
+async function getContents(projectId, fetchFn) {
+  const body = await getJson(`${BASE}/project/${encodeURIComponent(projectId)}/version`, fetchFn);
+  const newest = (Array.isArray(body) ? body : [])
+    .filter((v) => !Number.isNaN(Date.parse(v && v.date_published)))
+    .sort((a, b) => Date.parse(b.date_published) - Date.parse(a.date_published))[0];
+  const deps = newest && Array.isArray(newest.dependencies) ? newest.dependencies : [];
+  const embedded = deps.filter((d) => d && d.dependency_type === 'embedded');
+  return {
+    projectIds: Array.from(new Set(embedded.filter((d) => d.project_id).map((d) => d.project_id))),
+    files: embedded.filter((d) => !d.project_id && d.file_name).map((d) => d.file_name),
+  };
+}
+
+/**
+ * Identify installed files by their SHA-1. Unknown hashes are absent from the result.
+ * @param {string[]} hashes
+ * @param {FetchFn} fetchFn
+ * @returns {Promise<Map<string, {projectId: string, versionId: string, versionName: string, publishedAt: string, gameVersions: string[], loaders: string[]}>>}
+ */
+async function lookupHashes(hashes, fetchFn) {
+  const found = new Map();
+  for (let i = 0; i < hashes.length; i += 100) {
+    const body = await getJson(`${BASE}/version_files`, fetchFn, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hashes: hashes.slice(i, i + 100), algorithm: 'sha1' }),
+    });
+    for (const [hash, v] of Object.entries(body && typeof body === 'object' ? body : {})) {
+      if (!v || !v.project_id) continue;
+      const r = toRelease(v);
+      found.set(hash, {
+        projectId: v.project_id,
+        versionId: v.id,
+        versionName: r.versionName,
+        publishedAt: r.publishedAt,
+        gameVersions: r.gameVersions,
+        loaders: r.loaders,
+      });
+    }
+  }
+  return found;
+}
+
+module.exports = { search, getLatest, getInfo, getChangelog, getProjects, getContents, lookupHashes };

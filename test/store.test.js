@@ -21,7 +21,9 @@ test('load on missing file returns defaults', () => {
   withTempDir((dir) => {
     const store = createStore(path.join(dir, 'data.json'));
     assert.deepEqual(store.load(), {
-      settings: { language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true },
+      settings: { language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6 },
+      lists: [{ id: 'main', name: '' }],
+      activeList: 'main',
       entries: [],
       lastCheckedAt: null,
     });
@@ -38,8 +40,10 @@ test('save then load round-trips', () => {
   withTempDir((dir) => {
     const store = createStore(path.join(dir, 'data.json'));
     const data = {
-      settings: { language: 'tr', curseforgeApiKey: 'k', theme: 'light', autoRefresh: false },
-      entries: [{ id: 'a', history: [], stats: null, url: null, isNew: true, status: 'queued', note: 'n' }],
+      settings: { language: 'tr', curseforgeApiKey: 'k', theme: 'light', autoRefresh: false, background: true, checkHours: 3 },
+      lists: [{ id: 'main', name: '' }, { id: 'list-1', name: 'Server' }],
+      activeList: 'list-1',
+      entries: [{ id: 'a', history: [], stats: null, url: null, isNew: true, status: 'queued', note: 'n', filmedAt: null, installed: null, compat: [], lists: ['list-1'] }],
       lastCheckedAt: '2026-01-01T00:00:00.000Z',
     };
     store.save(data);
@@ -75,14 +79,16 @@ test('missing nested fields are filled from defaults', () => {
     fs.writeFileSync(file, JSON.stringify({ entries: [{ id: 'x' }] }));
     const store = createStore(file);
     assert.deepEqual(store.load(), {
-      settings: { language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true },
-      entries: [{ id: 'x', history: [], stats: null, url: null, isNew: false, status: 'none', note: '' }],
+      settings: { language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6 },
+      lists: [{ id: 'main', name: '' }],
+      activeList: 'main',
+      entries: [{ id: 'x', history: [], stats: null, url: null, isNew: false, status: 'none', note: '', filmedAt: null, installed: null, compat: [], lists: ['main'] }],
       lastCheckedAt: null,
     });
 
     fs.writeFileSync(file, JSON.stringify({ settings: { curseforgeApiKey: 'z' }, entries: 'bad' }));
     const loaded = store.load();
-    assert.deepEqual(loaded.settings, { language: 'en', curseforgeApiKey: 'z', theme: 'dark', autoRefresh: true });
+    assert.deepEqual(loaded.settings, { language: 'en', curseforgeApiKey: 'z', theme: 'dark', autoRefresh: true, background: false, checkHours: 6 });
     assert.deepEqual(loaded.entries, []);
   });
 });
