@@ -93,6 +93,7 @@
     lastChecked: $('last-checked'),
     stats: $('stats'),
     markSeenBtn: $('mark-seen-btn'),
+    updateAllBtn: $('update-all-btn'),
     exportBtn: $('export-btn'),
     refreshBtn: $('refresh-btn'),
   };
@@ -361,6 +362,8 @@
     add: (project) => onAdd(project),
     saveNote: (id, note) => onSaveNote(id, note),
     install: (entry) => onInstall(entry),
+    restore: (entry) => onRestore(entry),
+    prism: (entry) => onPrism(entry),
   };
 
   function renderDetails(entry) {
@@ -419,6 +422,11 @@
       name.title = release.versionName;
       versionTd.appendChild(name);
       versionTd.appendChild(channelBadge(release.channel));
+    }
+    if (entry.installed) {
+      const mine = h('div', 'entry-meta', t('row.installed', { version: shortVersion(entry.installed.versionName) }));
+      mine.title = entry.installed.versionName;
+      versionTd.appendChild(mine);
     }
     tr.appendChild(versionTd);
     if (release) {
@@ -544,6 +552,10 @@
     el.refreshBtn.classList.toggle('busy', state.refreshing);
     el.refreshBtn.textContent = state.refreshing ? t('refresh.busy') : t('refresh.button');
     el.markSeenBtn.disabled = !state.data.entries.some((e) => e.isNew);
+    const updates = installableUpdates().length;
+    el.updateAllBtn.hidden = updates === 0;
+    el.updateAllBtn.disabled = state.installing !== null;
+    el.updateAllBtn.textContent = state.installing === 'all' ? t('details.installing') : t('action.updateAll', { count: updates });
     el.exportBtn.disabled = listEntries().length === 0;
     el.exportListBtn.disabled = listEntries().length === 0;
     el.importModsBtn.disabled = state.busyImport;
@@ -651,23 +663,87 @@
     }
   }
 
-  async function onInstall(entry) {
-    if (state.installing !== null || !window.confirm(t('update.confirm', { old: entry.installed.file }))) return;
-    state.installing = entry.id;
-    renderTable();
+  // Entries of the active list whose installed mod has a newer build that can be put in place.
+  function installableUpdates() {
+    return listEntries().filter((e) => e.installed && e.installed.dir && e.installed.file && availableUpdate(e));
+  }
+
+  // One file operation at a time: the buttons are disabled while one runs.
+  async function runExclusive(id, action) {
+    if (state.installing !== null) return;
+    state.installing = id;
+    render();
     try {
-      const res = await window.api.installUpdate(entry.id);
-      if (res.error) showStatus(errorText(res.error));
-      else {
-        state.data = res.data;
-        showStatus(t('update.done', { file: res.file, backup: res.backup }));
-      }
+      await action();
     } catch (err) {
       showFailure();
     } finally {
       state.installing = null;
       render();
     }
+  }
+
+  function onInstall(entry) {
+    if (!window.confirm(t('update.confirm', { old: entry.installed.file }))) return Promise.resolve();
+    return runExclusive(entry.id, async () => {
+      const res = await window.api.installUpdate(entry.id);
+      if (res.error) showStatus(errorText(res.error));
+      else {
+        state.data = res.data;
+        showStatus(t('update.done', { file: res.file, backup: res.backup }));
+      }
+    });
+  }
+
+  function onInstallAll() {
+    const count = installableUpdates().length;
+    if (!count || !window.confirm(t('update.confirmAll', { count }))) return Promise.resolve();
+    return runExclusive('all', async () => {
+      const res = await window.api.installAll();
+      if (res.error) {
+        showStatus(errorText(res.error));
+        return;
+      }
+      state.data = res.data;
+      let text = t('update.doneAll', { count: res.done.length });
+      if (res.failed.length) {
+        const first = res.failed.slice(0, 3).map((f) => `${f.name} (${errorText(f.error)})`).join('; ');
+        text += ` ${t('update.failedAll', { count: res.failed.length, names: first })}`;
+      }
+      showStatus(text);
+    });
+  }
+
+  function onRestore(entry) {
+    if (!window.confirm(t('restore.confirm', { file: entry.installed.file }))) return Promise.resolve();
+    return runExclusive(entry.id, async () => {
+      const res = await window.api.restoreUpdate(entry.id);
+      if (res.error) showStatus(errorText(res.error));
+      else {
+        state.data = res.data;
+        showStatus(t('restore.done', { file: res.file }));
+      }
+    });
+  }
+
+  // Prism Launcher creates the instance itself; its own window takes over from here.
+  function onPrism(entry) {
+    if (!window.confirm(t('prism.confirm', { name: entry.name, version: shortVersion(entry.latest.versionName) }))) return Promise.resolve();
+    return runExclusive(entry.id, async () => {
+      let res = await window.api.prismImport(entry.id);
+      if (res.error === 'NO_PRISM') {
+        showStatus(t('prism.choose'));
+        const picked = await window.api.choosePrism();
+        if (picked.canceled) return;
+        if (picked.error) {
+          showStatus(errorText(picked.error));
+          return;
+        }
+        state.data = picked.data;
+        res = await window.api.prismImport(entry.id);
+      }
+      showStatus(res.error ? errorText(res.error) : t('prism.started', { name: res.name }));
+    });
   }
 
   async function runListAction(action) {
@@ -819,6 +895,7 @@
     });
     el.refreshBtn.addEventListener('click', onRefresh);
     el.markSeenBtn.addEventListener('click', onMarkAllSeen);
+    el.updateAllBtn.addEventListener('click', onInstallAll);
     el.exportBtn.addEventListener('click', onExport);
     el.saveSettings.addEventListener('click', () => saveSettings());
     el.apiKey.addEventListener('keydown', (e) => {

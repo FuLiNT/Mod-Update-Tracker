@@ -61,6 +61,16 @@
         box.appendChild(h('p', 'help', t('details.reimport')));
       }
     }
+    if (entry.installed && entry.installed.backup && entry.installed.previous) {
+      const undo = button(t('details.restore', { version: shortVersion(entry.installed.previous.versionName) }), () => ui.restore(entry), 'copy');
+      undo.disabled = state.installing !== null;
+      box.appendChild(undo);
+    }
+    if (entry.kind === 'modpack' && entry.latest && entry.latest.id) {
+      const prism = button(t('details.prism', { version: shortVersion(entry.latest.versionName) }), () => ui.prism(entry), 'copy primary');
+      prism.disabled = state.installing !== null;
+      box.appendChild(prism);
+    }
 
     box.appendChild(h('h3', null, t('details.history')));
     const history = entry.history.slice(0, HISTORY_SHOWN);

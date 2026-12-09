@@ -7,6 +7,7 @@ const { serializeList, parseList } = require('./share');
 const modrinth = require('./sources/modrinth');
 const curseforge = require('./sources/curseforge');
 const updater = require('./updater');
+const prismTools = require('./prism');
 const { availableUpdate } = require('../shared/insights');
 
 const SOURCES = new Set(['modrinth', 'curseforge']);
@@ -44,7 +45,9 @@ function isNewer(next, prev) {
  * Build the IPC handler set. Pure of Electron so it can be unit-tested.
  * @param {{store: {load(): any, save(data: any): void}, fetchFn: Function, downloadFetch?: Function, now: () => Date, openExternal?: (url: string) => any}} deps
  */
-function createHandlers({ store, fetchFn, downloadFetch = fetchFn, now, openExternal }) {
+function createHandlers({
+  store, fetchFn, downloadFetch = fetchFn, now, openExternal, prism = prismTools,
+}) {
   // Promise-chain mutex: serializes every read-modify-write on the store.
   let tail = Promise.resolve();
   function withLock(fn) {
@@ -177,7 +180,9 @@ function createHandlers({ store, fetchFn, downloadFetch = fetchFn, now, openExte
       const startWithWindows = typeof input.startWithWindows === 'boolean' ? input.startWithWindows : data.settings.startWithWindows;
       return finish({
         ...data,
-        settings: { language, curseforgeApiKey, theme, autoRefresh, background, checkHours, startWithWindows },
+        settings: {
+          language, curseforgeApiKey, theme, autoRefresh, background, checkHours, startWithWindows, prismPath: data.settings.prismPath,
+        },
       });
     });
   }
@@ -345,35 +350,6 @@ function createHandlers({ store, fetchFn, downloadFetch = fetchFn, now, openExte
     }
   }
 
-  // Download the newer build of an imported mod into its folder. Everything comes from
-  // stored data; the renderer only names the entry.
-  let installing = Promise.resolve();
-  function installUpdate(entryId) {
-    const run = installing.then(() => guarded(async () => {
-      const data = store.load();
-      const entry = findEntry(data, entryId);
-      const installed = entry && entry.installed;
-      const release = installed && availableUpdate(entry);
-      if (!release || !release.id) return { error: 'NOT_FOUND' };
-      if (!installed.dir || !installed.file) return { error: 'FILE_MISSING' };
-      const download = entry.source === 'modrinth'
-        ? await modrinth.getDownload(release.id, fetchFn)
-        : await curseforge.getDownload(entry.projectId, release.id, data.settings.curseforgeApiKey, fetchFn);
-      const { file, backup } = await updater.installUpdate({
-        dir: installed.dir, oldFile: installed.file, download, fetchFn: downloadFetch,
-      });
-      const { versionName, publishedAt, gameVersions, loaders, channel } = release;
-      const next = { versionName, publishedAt, gameVersions, loaders, channel, file, dir: installed.dir };
-      const saved = await withLock(async () => {
-        const fresh = store.load();
-        return finish({ ...fresh, entries: fresh.entries.map((e) => (e.id === entryId ? { ...e, installed: next } : e)) });
-      });
-      return { data: saved, file, backup };
-    }));
-    installing = run;
-    return run;
-  }
-
   function findEntry(data, id) {
     return data.entries.find((e) => e.id === id) || null;
   }
@@ -384,6 +360,111 @@ function createHandlers({ store, fetchFn, downloadFetch = fetchFn, now, openExte
     } catch (err) {
       return { error: (err && err.code) || 'UNKNOWN' };
     }
+  }
+
+  // Download the newer build of an imported mod into its folder. Everything comes from
+  // stored data; the renderer only names the entry.
+  async function installOne(entryId) {
+    const data = store.load();
+    const entry = findEntry(data, entryId);
+    const installed = entry && entry.installed;
+    const release = installed && availableUpdate(entry);
+    if (!release || !release.id) return { error: 'NOT_FOUND' };
+    if (!installed.dir || !installed.file) return { error: 'FILE_MISSING' };
+    const download = await getDownload(entry, release, data.settings);
+    const { file, backup } = await updater.installUpdate({
+      dir: installed.dir, oldFile: installed.file, download, fetchFn: downloadFetch,
+    });
+    const { versionName, publishedAt, gameVersions, loaders, channel } = release;
+    const { dir } = installed;
+    const previous = {
+      versionName: installed.versionName, publishedAt: installed.publishedAt, gameVersions: installed.gameVersions,
+      loaders: installed.loaders, channel: installed.channel, file: installed.file,
+    };
+    const next = { versionName, publishedAt, gameVersions, loaders, channel, file, dir, backup, previous };
+    const saved = await withLock(async () => {
+      const fresh = store.load();
+      return finish({ ...fresh, entries: fresh.entries.map((e) => (e.id === entryId ? { ...e, installed: next } : e)) });
+    });
+    return { data: saved, file, backup };
+  }
+
+  // Updates, restores and Prism launches share one queue: they touch files and run one at a time.
+  let queue = Promise.resolve();
+  function queued(fn) {
+    const run = queue.then(() => guarded(fn));
+    queue = run;
+    return run;
+  }
+
+  const installUpdate = (entryId) => queued(() => installOne(entryId));
+
+  // Every installed mod with a newer build, one after another. A failure does not stop the rest.
+  function installAll() {
+    return queued(async () => {
+      const done = [];
+      const failed = [];
+      const data = store.load();
+      for (const entry of inActiveList(data)) {
+        if (!entry.installed || !availableUpdate(entry)) continue;
+        try {
+          const res = await installOne(entry.id);
+          if (res.error) failed.push({ name: entry.name, error: res.error });
+          else done.push(entry.name);
+        } catch (err) {
+          failed.push({ name: entry.name, error: (err && err.code) || 'UNKNOWN' });
+        }
+      }
+      return { data: sortedCopy(store.load()), done, failed };
+    });
+  }
+
+  // Undo the last install of an entry: the old file comes back, the new one is kept as .old.
+  function restoreUpdate(entryId) {
+    return queued(async () => {
+      const entry = findEntry(store.load(), entryId);
+      const installed = entry && entry.installed;
+      if (!installed || !installed.backup || !installed.previous) return { error: 'NOT_FOUND' };
+      const { file } = await updater.restoreUpdate({ dir: installed.dir, file: installed.file, backup: installed.backup });
+      const next = { ...installed.previous, file, dir: installed.dir };
+      const saved = await withLock(async () => {
+        const fresh = store.load();
+        return finish({ ...fresh, entries: fresh.entries.map((e) => (e.id === entryId ? { ...e, installed: next } : e)) });
+      });
+      return { data: saved, file };
+    });
+  }
+
+  function getDownload(entry, release, settings) {
+    return entry.source === 'modrinth'
+      ? modrinth.getDownload(release.id, fetchFn)
+      : curseforge.getDownload(entry.projectId, release.id, settings.curseforgeApiKey, fetchFn);
+  }
+
+  // Let Prism Launcher create an instance from a modpack. Prism downloads and imports the
+  // file itself; the app only passes it a link from the two sites' download servers.
+  function prismImport(entryId) {
+    return queued(async () => {
+      const data = store.load();
+      const entry = findEntry(data, entryId);
+      const release = entry && entry.kind === 'modpack' && entry.latest;
+      if (!release || !release.id) return { error: 'NOT_FOUND' };
+      const exe = prism.find(data.settings.prismPath);
+      if (!exe) return { error: 'NO_PRISM' };
+      const { url } = await getDownload(entry, release, data.settings);
+      if (!updater.isAllowedDownload(url)) return { error: 'NO_DOWNLOAD' };
+      prism.launch(exe, url);
+      return { name: entry.name, version: release.versionName };
+    });
+  }
+
+  // The path comes from a file dialog in the main process; only a real Prism executable is kept.
+  function setPrismPath(file) {
+    return withLock(async () => {
+      const data = store.load();
+      if (!prism.accept(file)) return { error: 'NO_PRISM' };
+      return { data: finish({ ...data, settings: { ...data.settings, prismPath: file } }) };
+    });
   }
 
   function getChangelog(entryId, releaseId) {
@@ -422,7 +503,7 @@ function createHandlers({ store, fetchFn, downloadFetch = fetchFn, now, openExte
 
   return {
     getState, search, addEntry, removeEntry, refreshAll, saveSettings, updateEntry, markSeen, openUrl, buildCsv,
-    createList, deleteList, setActiveList, exportList, importList, importMods, installUpdate,
+    createList, deleteList, setActiveList, exportList, importList, importMods, installUpdate, installAll, restoreUpdate, prismImport, setPrismPath,
     getChangelog, getDependencies, getContents,
   };
 }

@@ -79,4 +79,29 @@ async function installUpdate({ dir, oldFile, download, fetchFn }) {
   return { file: fileName, backup: path.basename(backup) };
 }
 
-module.exports = { installUpdate };
+/**
+ * Undo an install: the backup becomes the mod file again and the newer file is kept as .old.
+ * @param {{dir: string, file: string, backup: string}} job
+ */
+async function restoreUpdate({ dir, file, backup }) {
+  if (!isJarName(file) || typeof backup !== 'string' || !/^[^\\/:*?"<>|]+\.jar\.old\d*$/i.test(backup)) throw makeError('FILE_MISSING');
+  const original = backup.replace(/\.old\d*$/i, '');
+  if (!(await exists(path.join(dir, file))) || !(await exists(path.join(dir, backup)))) throw makeError('FILE_MISSING');
+  if (await exists(path.join(dir, original))) throw makeError('FILE_EXISTS');
+  const current = path.join(dir, file);
+  const kept = await backupPath(current);
+  try {
+    await fs.rename(current, kept);
+    try {
+      await fs.rename(path.join(dir, backup), path.join(dir, original));
+    } catch (err) {
+      await fs.rename(kept, current);
+      throw err;
+    }
+  } catch (err) {
+    throw fileError(err);
+  }
+  return { file: original };
+}
+
+module.exports = { installUpdate, restoreUpdate, isAllowedDownload };

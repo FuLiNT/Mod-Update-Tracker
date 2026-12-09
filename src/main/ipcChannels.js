@@ -21,6 +21,10 @@ const CHANNELS = Object.freeze({
   getDependencies: 'tracker:getDependencies',
   getContents: 'tracker:getContents',
   installUpdate: 'tracker:installUpdate',
+  installAll: 'tracker:installAll',
+  restoreUpdate: 'tracker:restoreUpdate',
+  prismImport: 'tracker:prismImport',
+  choosePrism: 'tracker:choosePrism',
 });
 
 // Main -> renderer notice that stored data changed (background check).

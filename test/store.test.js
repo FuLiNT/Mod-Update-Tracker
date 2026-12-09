@@ -21,7 +21,7 @@ test('load on missing file returns defaults', () => {
   withTempDir((dir) => {
     const store = createStore(path.join(dir, 'data.json'));
     assert.deepEqual(store.load(), {
-      settings: { language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false },
+      settings: { language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '' },
       lists: [{ id: 'main', name: '' }],
       activeList: 'main',
       entries: [],
@@ -40,7 +40,7 @@ test('save then load round-trips', () => {
   withTempDir((dir) => {
     const store = createStore(path.join(dir, 'data.json'));
     const data = {
-      settings: { language: 'tr', curseforgeApiKey: 'k', theme: 'light', autoRefresh: false, background: true, checkHours: 3, startWithWindows: true },
+      settings: { language: 'tr', curseforgeApiKey: 'k', theme: 'light', autoRefresh: false, background: true, checkHours: 3, startWithWindows: true, prismPath: '' },
       lists: [{ id: 'main', name: '' }, { id: 'list-1', name: 'Server' }],
       activeList: 'list-1',
       entries: [{ id: 'a', history: [], stats: null, url: null, isNew: true, note: 'n', installed: null, compat: [], lists: ['list-1'] }],
@@ -79,7 +79,7 @@ test('missing nested fields are filled from defaults', () => {
     fs.writeFileSync(file, JSON.stringify({ entries: [{ id: 'x' }] }));
     const store = createStore(file);
     assert.deepEqual(store.load(), {
-      settings: { language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false },
+      settings: { language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '' },
       lists: [{ id: 'main', name: '' }],
       activeList: 'main',
       entries: [{ id: 'x', history: [], stats: null, url: null, isNew: false, note: '', installed: null, compat: [], lists: ['main'] }],
@@ -88,7 +88,7 @@ test('missing nested fields are filled from defaults', () => {
 
     fs.writeFileSync(file, JSON.stringify({ settings: { curseforgeApiKey: 'z' }, entries: 'bad' }));
     const loaded = store.load();
-    assert.deepEqual(loaded.settings, { language: 'en', curseforgeApiKey: 'z', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false });
+    assert.deepEqual(loaded.settings, { language: 'en', curseforgeApiKey: 'z', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '' });
     assert.deepEqual(loaded.entries, []);
   });
 });

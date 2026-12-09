@@ -25,5 +25,9 @@ contextBridge.exposeInMainWorld('api', {
   getDependencies: (entryId) => ipcRenderer.invoke('tracker:getDependencies', entryId),
   getContents: (entryId) => ipcRenderer.invoke('tracker:getContents', entryId),
   installUpdate: (entryId) => ipcRenderer.invoke('tracker:installUpdate', entryId),
+  installAll: () => ipcRenderer.invoke('tracker:installAll'),
+  restoreUpdate: (entryId) => ipcRenderer.invoke('tracker:restoreUpdate', entryId),
+  prismImport: (entryId) => ipcRenderer.invoke('tracker:prismImport', entryId),
+  choosePrism: () => ipcRenderer.invoke('tracker:choosePrism'),
   onChanged: (callback) => ipcRenderer.on('tracker:changed', () => callback()),
 });

@@ -189,6 +189,17 @@ function start() {
   ipcMain.handle(CHANNELS.getDependencies, (_event, ...args) => handlers.getDependencies(...args));
   ipcMain.handle(CHANNELS.getContents, (_event, ...args) => handlers.getContents(...args));
   ipcMain.handle(CHANNELS.installUpdate, (_event, ...args) => handlers.installUpdate(...args));
+  ipcMain.handle(CHANNELS.installAll, () => handlers.installAll());
+  ipcMain.handle(CHANNELS.restoreUpdate, (_event, ...args) => handlers.restoreUpdate(...args));
+  ipcMain.handle(CHANNELS.prismImport, (_event, ...args) => handlers.prismImport(...args));
+  // The path comes from this dialog, never from the renderer.
+  ipcMain.handle(CHANNELS.choosePrism, async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      properties: ['openFile'], filters: [{ name: 'Prism Launcher', extensions: ['exe'] }],
+    });
+    if (canceled || !filePaths[0]) return { canceled: true };
+    return handlers.setPrismPath(filePaths[0]);
+  });
 
   handlers.getState().then((data) => {
     applyBackground(data.settings);

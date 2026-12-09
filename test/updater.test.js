@@ -202,3 +202,147 @@ test('history also keeps the newest stable build of each version that the cap wo
   const installed = { channel: 'release', publishedAt: versions[0].date_published, gameVersions: ['1.21'], loaders: ['fabric'] };
   assert.equal(availableUpdate({ history: info.history, installed }).versionName, '2');
 });
+
+// ---- restore, update all, Prism Launcher -------------------------------------------------
+
+const { restoreUpdate } = require('../src/main/updater');
+
+test('restoreUpdate puts the backup back and keeps the new file as .old', async () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'new.jar'), 'new');
+  fs.writeFileSync(path.join(dir, 'old.jar.old'), 'old');
+  await restoreUpdate({ dir, file: 'new.jar', backup: 'old.jar.old' });
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['new.jar.old', 'old.jar']);
+  assert.equal(fs.readFileSync(path.join(dir, 'old.jar'), 'utf8'), 'old');
+});
+
+test('restoreUpdate refuses when the backup is gone, odd, or its name is taken', async () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'new.jar'), 'new');
+  await assert.rejects(restoreUpdate({ dir, file: 'new.jar', backup: 'old.jar.old' }), { code: 'FILE_MISSING' });
+  fs.writeFileSync(path.join(dir, 'old.jar.old'), 'old');
+  await assert.rejects(restoreUpdate({ dir, file: 'new.jar', backup: '../old.jar.old' }), { code: 'FILE_MISSING' });
+  await assert.rejects(restoreUpdate({ dir, file: 'new.jar', backup: 'notes.txt' }), { code: 'FILE_MISSING' });
+  fs.writeFileSync(path.join(dir, 'old.jar'), 'someone else');
+  await assert.rejects(restoreUpdate({ dir, file: 'new.jar', backup: 'old.jar.old' }), { code: 'FILE_EXISTS' });
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['new.jar', 'old.jar', 'old.jar.old']);
+});
+
+function twoMods(dir, { breakQ = false } = {}) {
+  const jars = { P: Buffer.from('new P'), Q: Buffer.from('new Q') };
+  const ver = (project, id, number, date) => ({ id, project_id: project, version_number: number, date_published: date, version_type: 'release', game_versions: ['1.21'], loaders: ['fabric'], files: [{ url: `https://cdn.modrinth.com/data/${project}/${id}.jar`, filename: `${project}-${number}.jar`, primary: true, hashes: { sha1: sha1(jars[project]) } }] });
+  const versions = {
+    P: [ver('P', 'p1', '1.0', '2026-01-01T00:00:00Z'), ver('P', 'p2', '2.0', '2026-02-01T00:00:00Z')],
+    Q: [ver('Q', 'q1', '1.0', '2026-01-01T00:00:00Z'), ver('Q', 'q2', '2.0', '2026-02-01T00:00:00Z')],
+  };
+  const hashes = {};
+  for (const project of ['P', 'Q']) {
+    fs.writeFileSync(path.join(dir, `${project}-1.0.jar`), `old ${project}`);
+    hashes[sha1(`old ${project}`)] = versions[project][0];
+  }
+  const fetchFn = async (url) => {
+    if (url.endsWith('/version_files')) return json(hashes);
+    if (url.includes('/v2/projects?')) return json(['P', 'Q'].map((id) => ({ id, title: `Mod ${id}`, project_type: 'mod' })));
+    const list = url.match(/\/project\/(\w)\/version$/);
+    if (list) return json(versions[list[1]]);
+    const one = url.match(/\/version\/(\w)(\d)$/);
+    if (one) return json(versions[one[1].toUpperCase()].find((v) => v.id === `${one[1]}${one[2]}`));
+    const cdn = url.match(/cdn\.modrinth\.com\/data\/(\w)\//);
+    if (cdn) return bytes(breakQ && cdn[1] === 'Q' ? Buffer.from('corrupt') : jars[cdn[1]]);
+    return json({});
+  };
+  return { fetchFn, hashes };
+}
+
+test('installAll updates every mod it can, reports failures, and restore undoes one', async () => {
+  const dir = tmp();
+  const { fetchFn } = twoMods(dir, { breakQ: true });
+  const store = createStore(path.join(tmp(), 'd.json'));
+  const handlers = createHandlers({ store, fetchFn, now: () => new Date('2026-12-07T00:00:00Z') });
+  await handlers.importMods(await hashJars(dir), dir);
+
+  const res = await handlers.installAll();
+  assert.deepEqual(res.done, ['Mod P']);
+  assert.deepEqual(res.failed, [{ name: 'Mod Q', error: 'BAD_HASH' }]);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['P-1.0.jar.old', 'P-2.0.jar', 'Q-1.0.jar']);
+  const p = res.data.entries.find((e) => e.projectId === 'P');
+  assert.equal(p.installed.file, 'P-2.0.jar');
+  assert.equal(p.installed.backup, 'P-1.0.jar.old');
+  assert.equal(p.installed.previous.versionName, '1.0');
+
+  const back = await handlers.restoreUpdate(p.id);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['P-1.0.jar', 'P-2.0.jar.old', 'Q-1.0.jar']);
+  const restored = back.data.entries.find((e) => e.projectId === 'P');
+  assert.equal(restored.installed.versionName, '1.0');
+  assert.equal(restored.installed.file, 'P-1.0.jar');
+  assert.equal(restored.installed.backup, undefined);
+  assert.equal((await handlers.restoreUpdate(p.id)).error, 'NOT_FOUND');
+});
+
+const pack = (extra) => ({ source: 'modrinth', projectId: 'M', name: 'Big Pack', kind: 'modpack', summary: '', iconUrl: null, ...extra });
+
+function prismHandlers({ found = 'C:\\Prism\\prismlauncher.exe', mrpackUrl = 'https://cdn.modrinth.com/data/M/pack.mrpack' } = {}) {
+  const launched = [];
+  const fetchFn = async (url) => {
+    if (url.endsWith('/project/M/version')) return json([{ id: 'm1', project_id: 'M', version_number: '1.0', date_published: '2026-01-01T00:00:00Z', version_type: 'release', game_versions: ['1.21'], loaders: ['fabric'] }]);
+    if (url.endsWith('/version/m1')) return json({ files: [{ url: mrpackUrl, filename: 'pack.mrpack', primary: true, hashes: { sha1: 'x' } }] });
+    if (url.endsWith('/v1/mods/9')) return json({ data: { name: 'CF Pack', latestFiles: [{ id: 4, displayName: 'cf 1', fileDate: '2026-01-01T00:00:00Z' }] } });
+    if (url.endsWith('/v1/mods/9/files/4')) return json({ data: { downloadUrl: null, fileName: 'cf.zip', hashes: [] } });
+    return json({});
+  };
+  const prism = { find: () => found, accept: (p) => /prismlauncher\.exe$/i.test(p), launch: (exe, url) => launched.push([exe, url]) };
+  const store = createStore(path.join(tmp(), 'd.json'));
+  return { handlers: createHandlers({ store, fetchFn, prism, now: () => new Date('2026-12-07T00:00:00Z') }), launched, store };
+}
+
+test('prismImport hands the newest pack file to Prism Launcher', async () => {
+  const { handlers, launched } = prismHandlers();
+  await handlers.addEntry(pack());
+  assert.deepEqual(await handlers.prismImport('modrinth:M'), { name: 'Big Pack', version: '1.0' });
+  assert.deepEqual(launched, [['C:\\Prism\\prismlauncher.exe', 'https://cdn.modrinth.com/data/M/pack.mrpack']]);
+});
+
+test('prismImport refuses mods, unknown hosts, blocked CurseForge files and a missing Prism', async () => {
+  let t = prismHandlers();
+  await t.handlers.addEntry(pack({ kind: 'mod' }));
+  assert.deepEqual(await t.handlers.prismImport('modrinth:M'), { error: 'NOT_FOUND' });
+
+  t = prismHandlers({ mrpackUrl: 'https://evil.example/pack.mrpack' });
+  await t.handlers.addEntry(pack());
+  assert.deepEqual(await t.handlers.prismImport('modrinth:M'), { error: 'NO_DOWNLOAD' });
+
+  t = prismHandlers({ found: null });
+  await t.handlers.addEntry(pack());
+  assert.deepEqual(await t.handlers.prismImport('modrinth:M'), { error: 'NO_PRISM' });
+
+  t = prismHandlers();
+  await t.handlers.saveSettings({ curseforgeApiKey: 'k' });
+  await t.handlers.addEntry({ source: 'curseforge', projectId: '9', name: 'CF Pack', kind: 'modpack' });
+  assert.deepEqual(await t.handlers.prismImport('curseforge:9'), { error: 'NO_DOWNLOAD' });
+  assert.equal(t.launched.length, 0);
+});
+
+test('setPrismPath keeps only a real Prism Launcher executable and survives saveSettings', async () => {
+  const { handlers, store } = prismHandlers();
+  assert.equal((await handlers.setPrismPath('C:\\tools\\evil.exe')).error, 'NO_PRISM');
+  assert.equal((await handlers.setPrismPath(5)).error, 'NO_PRISM');
+  const ok = await handlers.setPrismPath('D:\\Prism\\PrismLauncher.exe');
+  assert.equal(ok.data.settings.prismPath, 'D:\\Prism\\PrismLauncher.exe');
+  await handlers.saveSettings({ language: 'tr', curseforgeApiKey: '' });
+  assert.equal(store.load().settings.prismPath, 'D:\\Prism\\PrismLauncher.exe');
+});
+
+test('findPrism prefers the saved path, then the usual install folders', () => {
+  const { findPrism, isPrismExe } = require('../src/main/prism');
+  const root = tmp();
+  const exe = path.join(root, 'Programs', 'PrismLauncher', 'prismlauncher.exe');
+  fs.mkdirSync(path.dirname(exe), { recursive: true });
+  fs.writeFileSync(exe, 'x');
+  assert.equal(findPrism('', { LOCALAPPDATA: root }), exe);
+  assert.equal(findPrism('', { LOCALAPPDATA: path.join(root, 'none') }), null);
+  const other = path.join(root, 'PrismLauncher.exe');
+  fs.writeFileSync(other, 'x');
+  assert.equal(findPrism(other, { LOCALAPPDATA: root }), other);
+  assert.equal(isPrismExe(path.join(root, 'notes.exe')), false);
+  assert.equal(isPrismExe('prismlauncher.exe'), false); // must be absolute
+});
