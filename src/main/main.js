@@ -11,6 +11,9 @@ const { createHandlers } = require('./handlers');
 const { createFetchWithTimeout } = require('./fetchWithTimeout');
 const { createRateLimitedFetch } = require('./rateLimit');
 const { hashJars } = require('./modsFolder');
+const { steamRoot, libraryFolders, workshopIds } = require('./steamLocal');
+const { APPS } = require('./sources/steam');
+const { gameOfList } = require('../shared/games');
 const { t } = require('../shared/i18n');
 
 const ICON = path.join(__dirname, '..', 'assets', 'icon.png');
@@ -203,6 +206,14 @@ function start() {
     });
     if (canceled || !filePaths[0]) return { canceled: true };
     return handlers.setPrismPath(filePaths[0]);
+  });
+
+  ipcMain.handle(CHANNELS.setGame, (_event, ...args) => handlers.setGame(...args));
+  ipcMain.handle(CHANNELS.importWorkshop, async () => {
+    const data = await handlers.getState();
+    const root = steamRoot();
+    if (!root) return { error: 'NO_STEAM' };
+    return handlers.importWorkshop(workshopIds(APPS[gameOfList(data, data.activeList).id], libraryFolders(root)));
   });
 
   handlers.getState().then((data) => {

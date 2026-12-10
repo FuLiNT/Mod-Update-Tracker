@@ -2,14 +2,20 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { GAMES, gameById } = require('../shared/games');
+
+// Written encrypted when a codec is available, as <name>Enc.
+const SECRETS = ['curseforgeApiKey', 'steamApiKey'];
+const homeLists = () => GAMES.map((g) => ({ id: g.home, name: '', game: g.id }));
 
 function defaultData() {
   return {
     settings: {
-      language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate',
+      language: 'en', curseforgeApiKey: '', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate',
     },
-    lists: [{ id: 'main', name: '' }],
+    lists: homeLists(),
     activeList: 'main',
+    lastList: {},
     entries: [],
     lastCheckedAt: null,
   };
@@ -46,14 +52,18 @@ function mergeWithDefaults(loaded) {
     loaded.settings && typeof loaded.settings === 'object' && !Array.isArray(loaded.settings)
       ? loaded.settings
       : {};
-  const lists = Array.isArray(loaded.lists)
+  const saved = Array.isArray(loaded.lists)
     ? loaded.lists.filter((l) => l && typeof l.id === 'string')
     : [];
-  if (!lists.some((l) => l.id === 'main')) lists.unshift(defaults.lists[0]);
+  // Every game keeps its home list; lists from before there were games are Minecraft's.
+  const home = homeLists().map((h) => ({ ...h, ...saved.find((l) => l.id === h.id), game: h.game }));
+  const others = saved.filter((l) => !home.some((h) => h.id === l.id)).map((l) => ({ ...l, game: gameById(l.game).id }));
+  const lists = [...home, ...others];
   return {
     settings: { ...defaults.settings, ...settings },
     lists,
     activeList: lists.some((l) => l.id === loaded.activeList) ? loaded.activeList : 'main',
+    lastList: loaded.lastList && typeof loaded.lastList === 'object' ? loaded.lastList : {},
     entries: Array.isArray(loaded.entries) ? loaded.entries.map(normalizeEntry) : defaults.entries,
     lastCheckedAt: loaded.lastCheckedAt === undefined ? defaults.lastCheckedAt : loaded.lastCheckedAt,
   };
@@ -62,25 +72,31 @@ function mergeWithDefaults(loaded) {
 /**
  * @param {string} filePath
  * @param {{encrypt(text: string): string, decrypt(blob: string): string}} [codec]
- *   When given, the CurseForge key is written encrypted (as curseforgeApiKeyEnc).
+ *   When given, the API keys are written encrypted (as curseforgeApiKeyEnc, steamApiKeyEnc).
  */
 function createStore(filePath, codec) {
-  function decryptKey(data) {
-    const blob = data.settings.curseforgeApiKeyEnc;
-    if (!codec || !blob) return data;
-    try {
-      data.settings.curseforgeApiKey = codec.decrypt(blob);
-      delete data.settings.curseforgeApiKeyEnc;
-    } catch (err) {
-      data.settings.curseforgeApiKey = ''; // keep the blob; it may decrypt later
+  function decryptKeys(data) {
+    for (const name of SECRETS) {
+      const blob = data.settings[`${name}Enc`];
+      if (!codec || !blob) continue;
+      try {
+        data.settings[name] = codec.decrypt(blob);
+        delete data.settings[`${name}Enc`];
+      } catch (err) {
+        data.settings[name] = ''; // keep the blob; it may decrypt later
+      }
     }
     return data;
   }
 
-  function encryptKey(data) {
-    const key = data.settings && data.settings.curseforgeApiKey;
-    if (!codec || !key) return data;
-    const settings = { ...data.settings, curseforgeApiKey: '', curseforgeApiKeyEnc: codec.encrypt(key) };
+  function encryptKeys(data) {
+    if (!codec || !data.settings) return data;
+    const settings = { ...data.settings };
+    for (const name of SECRETS) {
+      if (!settings[name]) continue;
+      settings[`${name}Enc`] = codec.encrypt(settings[name]);
+      settings[name] = '';
+    }
     return { ...data, settings };
   }
 
@@ -103,13 +119,13 @@ function createStore(filePath, codec) {
       fs.renameSync(filePath, filePath + '.bak');
       return defaultData();
     }
-    return decryptKey(mergeWithDefaults(parsed));
+    return decryptKeys(mergeWithDefaults(parsed));
   }
 
   function save(data) {
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     const tmpPath = filePath + '.tmp';
-    fs.writeFileSync(tmpPath, JSON.stringify(encryptKey(data), null, 2), 'utf8');
+    fs.writeFileSync(tmpPath, JSON.stringify(encryptKeys(data), null, 2), 'utf8');
     fs.renameSync(tmpPath, filePath);
   }
 

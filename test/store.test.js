@@ -21,8 +21,9 @@ test('load on missing file returns defaults', () => {
   withTempDir((dir) => {
     const store = createStore(path.join(dir, 'data.json'));
     assert.deepEqual(store.load(), {
-      settings: { language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate' },
-      lists: [{ id: 'main', name: '' }],
+      settings: { language: 'en', curseforgeApiKey: '', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate' },
+      lists: [{ id: 'main', name: '', game: 'minecraft' }, { id: 'terraria', name: '', game: 'terraria' }, { id: 'zomboid', name: '', game: 'zomboid' }],
+      lastList: {},
       activeList: 'main',
       entries: [],
       lastCheckedAt: null,
@@ -40,8 +41,9 @@ test('save then load round-trips', () => {
   withTempDir((dir) => {
     const store = createStore(path.join(dir, 'data.json'));
     const data = {
-      settings: { language: 'tr', curseforgeApiKey: 'k', theme: 'light', autoRefresh: false, background: true, checkHours: 3, startWithWindows: true, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate' },
-      lists: [{ id: 'main', name: '' }, { id: 'list-1', name: 'Server' }],
+      settings: { language: 'tr', curseforgeApiKey: 'k', steamApiKey: 's', theme: 'light', autoRefresh: false, background: true, checkHours: 3, startWithWindows: true, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate' },
+      lists: [{ id: 'main', name: '', game: 'minecraft' }, { id: 'terraria', name: '', game: 'terraria' }, { id: 'zomboid', name: '', game: 'zomboid' }, { id: 'list-1', name: 'Server', game: 'minecraft' }],
+      lastList: { minecraft: 'list-1' },
       activeList: 'list-1',
       entries: [{ id: 'a', history: [], stats: null, url: null, isNew: true, note: 'n', installs: {}, compat: [], lists: ['list-1'] }],
       lastCheckedAt: '2026-01-01T00:00:00.000Z',
@@ -79,8 +81,9 @@ test('missing nested fields are filled from defaults', () => {
     fs.writeFileSync(file, JSON.stringify({ entries: [{ id: 'x' }] }));
     const store = createStore(file);
     assert.deepEqual(store.load(), {
-      settings: { language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate' },
-      lists: [{ id: 'main', name: '' }],
+      settings: { language: 'en', curseforgeApiKey: '', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate' },
+      lists: [{ id: 'main', name: '', game: 'minecraft' }, { id: 'terraria', name: '', game: 'terraria' }, { id: 'zomboid', name: '', game: 'zomboid' }],
+      lastList: {},
       activeList: 'main',
       entries: [{ id: 'x', history: [], stats: null, url: null, isNew: false, note: '', installs: {}, compat: [], lists: ['main'] }],
       lastCheckedAt: null,
@@ -88,7 +91,7 @@ test('missing nested fields are filled from defaults', () => {
 
     fs.writeFileSync(file, JSON.stringify({ settings: { curseforgeApiKey: 'z' }, entries: 'bad' }));
     const loaded = store.load();
-    assert.deepEqual(loaded.settings, { language: 'en', curseforgeApiKey: 'z', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate' });
+    assert.deepEqual(loaded.settings, { language: 'en', curseforgeApiKey: 'z', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate' });
     assert.deepEqual(loaded.entries, []);
   });
 });

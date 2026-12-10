@@ -64,7 +64,7 @@ test('lists: add, switch, shared membership, remove and delete', async () => {
   await handlers.addEntry(result('A'));
   let data = await handlers.createList('  Server  ');
   const server = data.activeList;
-  assert.equal(data.lists[1].name, 'Server');
+  assert.equal(data.lists.at(-1).name, 'Server');
   data = await handlers.addEntry(result('A'));
   assert.deepEqual(data.entries[0].lists, ['main', server]);
   await handlers.addEntry(result('B'));
@@ -73,8 +73,8 @@ test('lists: add, switch, shared membership, remove and delete', async () => {
   data = await handlers.deleteList(server);
   assert.deepEqual(data.entries.map((e) => e.id), ['modrinth:A']); // B was only in that list
   assert.equal(data.activeList, 'main');
-  assert.equal((await handlers.deleteList('main')).lists.length, 1);
-  assert.equal((await handlers.createList('   ')).lists.length, 1);
+  assert.equal((await handlers.deleteList('main')).lists.length, 3);
+  assert.equal((await handlers.createList('   ')).lists.length, 3);
   assert.equal((await handlers.setActiveList('nope')).activeList, 'main');
 });
 

@@ -12,8 +12,8 @@ test('channels are frozen and non-empty', () => {
   assert.ok(Object.isFrozen(CHANNELS));
   assert.deepEqual(Object.keys(CHANNELS).sort(), [
     'addEntry', 'addMany', 'choosePrism', 'createList', 'deleteList', 'exportCsv', 'exportList', 'getChangelog', 'getContents',
-    'getDependencies', 'getState', 'importList', 'importMods', 'installAll', 'installUpdate', 'markSeen', 'openUrl',
-    'prismImport', 'refreshAll', 'removeEntry', 'removeMany', 'restoreUpdate', 'saveSettings', 'search', 'setActiveList', 'updateEntry',
+    'getDependencies', 'getState', 'importList', 'importMods', 'importWorkshop', 'installAll', 'installUpdate', 'markSeen', 'openUrl',
+    'prismImport', 'refreshAll', 'removeEntry', 'removeMany', 'restoreUpdate', 'saveSettings', 'search', 'setActiveList', 'setGame', 'updateEntry',
   ]);
 });
 

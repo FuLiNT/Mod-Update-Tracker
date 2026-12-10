@@ -2,6 +2,16 @@
 
 A small Windows desktop app (Electron) that shows when your tracked Minecraft mods and modpacks were last updated. Search Modrinth and CurseForge, add the projects you care about, and see the latest release date, version, Minecraft version and release channel in one table sorted by most recent update. One button refreshes the whole list.
 
+## Terraria and Project Zomboid
+
+The tabs under the title switch game. Each game has its own lists.
+
+- Add a mod or a Steam collection by pasting its Workshop link into the search box.
+- **Import downloaded mods** adds the Workshop mods Steam has already downloaded.
+- Searching by name needs a free Steam Web API key, entered in Settings.
+- A collection is dated by its most recently updated mod; open it to see them all.
+- Steam installs updates itself, so there is no download or install button here.
+
 ## Features
 
 - **Sorted list** of tracked mods and modpacks with relative times ("3 days ago"; hover for the exact date).

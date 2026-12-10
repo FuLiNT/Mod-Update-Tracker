@@ -19,6 +19,12 @@
     </div>
   </header>
 
+  <nav class="tabs game-tabs" id="game-tabs" role="group">
+    <button type="button" class="tab" data-game="minecraft">Minecraft</button>
+    <button type="button" class="tab" data-game="terraria">Terraria</button>
+    <button type="button" class="tab" data-game="zomboid">Project Zomboid</button>
+  </nav>
+
   <section id="settings-panel" class="panel" hidden>
     <h2 id="settings-title"></h2>
     <label for="api-key" id="api-key-label"></label>
@@ -27,6 +33,12 @@
       <button type="button" id="save-settings"></button>
     </div>
     <p id="settings-help" class="help"></p>
+    <label for="steam-key" id="steam-key-label"></label>
+    <div class="row">
+      <input id="steam-key" type="password" autocomplete="off" spellcheck="false">
+      <button type="button" id="save-steam-key"></button>
+    </div>
+    <p id="steam-help" class="help"></p>
     <div class="settings-grid">
       <label for="theme-select" id="theme-label"></label>
       <select id="theme-select"></select>
@@ -50,6 +62,7 @@
     <select id="source-select" aria-label="Source">
       <option value="modrinth">Modrinth</option>
       <option value="curseforge">CurseForge</option>
+      <option value="steam">Steam Workshop</option>
     </select>
     <select id="sort-select" aria-label="Sort"></select>
     <button type="submit" id="search-btn" class="primary"></button>
@@ -126,6 +139,7 @@
   <script src="../shared/i18n.js"></script>
   <script src="../shared/relativeTime.js"></script>
   <script src="../shared/insights.js"></script>
+  <script src="../shared/games.js"></script>
   <script src="details.js"></script>
   <script src="renderer.js"></script>
 </body>

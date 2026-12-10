@@ -72,9 +72,13 @@
       box.appendChild(prism);
     }
 
-    box.appendChild(h('h3', null, t('details.history')));
-    const history = entry.history.slice(0, HISTORY_SHOWN);
-    if (history.length === 0) {
+    // Steam only tells when an item last changed, so there is no history to list.
+    const steam = entry.source === 'steam';
+    if (!steam) box.appendChild(h('h3', null, t('details.history')));
+    const history = steam ? [] : entry.history.slice(0, HISTORY_SHOWN);
+    if (steam) {
+      box.appendChild(h('p', 'help', t('details.steamNotes')));
+    } else if (history.length === 0) {
       box.appendChild(h('p', 'muted', t('details.noHistory')));
     } else {
       const list = h('ul', 'history');
@@ -131,7 +135,7 @@
       }
     }
 
-    if (entry.source === 'modrinth' && entry.kind === 'modpack') {
+    if (entry.kind === 'modpack' && (entry.source === 'modrinth' || steam)) {
       box.appendChild(h('h3', null, t('details.contents')));
       const key = `pack:${entry.id}`;
       const pack = state.extra.get(key);
@@ -139,6 +143,23 @@
         box.appendChild(button(t('details.showContents'), () => load(key, () => window.api.getContents(entry.id)), 'copy'));
       } else if (pack.loading || pack.error) {
         box.appendChild(h('p', 'muted', pack.loading ? t('details.loading') : ui.errorText(pack.error)));
+      } else if (steam) {
+        const have = ui.trackedKeys();
+        const missing = pack.items.filter((d) => !have.has(`${d.source}:${d.projectId}`));
+        box.appendChild(h('p', 'muted', t('details.contentsCount', { count: pack.items.length })));
+        if (missing.length) {
+          box.appendChild(button(t('search.followAll', { count: Math.min(missing.length, 50) }), () => ui.addMany(missing.slice(0, 50)), 'copy primary'));
+        }
+        const list = h('ul', 'history');
+        for (const d of pack.items) {
+          const li = h('li');
+          li.appendChild(ui.whenSpan(d.publishedAt));
+          li.appendChild(h('span', null, d.name));
+          if (have.has(`${d.source}:${d.projectId}`)) li.appendChild(h('span', 'badge', t('search.tracked')));
+          else li.appendChild(button(t('search.add'), () => ui.add(d), 'small primary'));
+          list.appendChild(li);
+        }
+        box.appendChild(list);
       } else {
         const all = pack.names.concat(pack.files);
         box.appendChild(h('p', 'muted', t('details.contentsCount', { count: all.length })));

@@ -6,11 +6,13 @@ const { entriesToCsv } = require('./csv');
 const { serializeList, parseList } = require('./share');
 const modrinth = require('./sources/modrinth');
 const curseforge = require('./sources/curseforge');
+const steam = require('./sources/steam');
+const { GAMES, gameById, gameOfList } = require('../shared/games');
 const updater = require('./updater');
 const prismTools = require('./prism');
 const { availableUpdate } = require('../shared/insights');
 
-const SOURCES = new Set(['modrinth', 'curseforge']);
+const SOURCES = new Set(['modrinth', 'curseforge', 'steam']);
 const LANGUAGES = new Set(['en', 'tr']);
 const SORTS = new Set(['relevance', 'downloads', 'popular', 'updated']);
 // Both APIs reject very deep paging; stay well inside their limits.
@@ -23,10 +25,10 @@ const SEARCH_MODES = new Set(['scroll', 'pages']);
 const TABLE_SORTS = new Set(['lastUpdate', 'name', 'downloads']);
 const THEMES = new Set(['dark', 'light']);
 const NOTE_LIMIT = 1000;
-const EXTERNAL_HOSTS = new Set(['modrinth.com', 'www.modrinth.com', 'curseforge.com', 'www.curseforge.com']);
+const EXTERNAL_HOSTS = new Set(['modrinth.com', 'www.modrinth.com', 'curseforge.com', 'www.curseforge.com', 'steamcommunity.com']);
 
 /**
- * Only https links to the two supported sites may be opened in the system browser.
+ * Only https links to the supported sites may be opened in the system browser.
  * @param {any} url
  * @returns {boolean}
  */
@@ -120,15 +122,27 @@ function createHandlers({
     return sortedCopy(store.load());
   }
 
+  // A Steam tab takes a pasted Workshop link as readily as a name.
+  async function searchSteam(query, kind, game, settings, sort, offset, limit) {
+    const id = steam.parseWorkshopId(query);
+    if (id) return offset ? [] : [await steam.lookup(id, game, fetchFn)];
+    return steam.search(query, kind, game, settings.steamApiKey, fetchFn, sort, offset, limit);
+  }
+
   async function search(query, kind, source, sort, offset, limit) {
     if (!SOURCES.has(source)) return { error: 'UNKNOWN' };
     const safeSort = SORTS.has(sort) ? sort : 'relevance';
     const safeOffset = Number.isInteger(offset) && offset > 0 ? Math.min(offset, MAX_OFFSET) : 0;
     const safeKind = kind === 'modpack' ? 'modpack' : 'mod';
-    const { settings } = store.load();
+    const data = store.load();
+    const { settings } = data;
+    const game = gameOfList(data, data.activeList);
+    if (source === 'steam' && !game.sources.includes('steam')) return { error: 'UNKNOWN' };
     try {
       const safeLimit = PAGE_SIZES.has(limit) ? limit : 20;
-      const results = await sources.search(source, query, safeKind, settings, fetchFn, safeSort, safeOffset, safeLimit);
+      const results = source === 'steam'
+        ? await searchSteam(query, safeKind, game.id, settings, safeSort, safeOffset, safeLimit)
+        : await sources.search(source, query, safeKind, settings, fetchFn, safeSort, safeOffset, safeLimit);
       return { results };
     } catch (err) {
       return { error: (err && err.code) || 'UNKNOWN' };
@@ -141,7 +155,7 @@ function createHandlers({
     return withLock(async () => {
       const data = store.load();
       const clean = sanitizeResult(result);
-      if (!clean) return sortedCopy(data);
+      if (!clean || !gameOfList(data, data.activeList).sources.includes(clean.source)) return sortedCopy(data);
       const entry = { ...tracker.entryFromResult(clean), lists: [data.activeList] };
       const existing = data.entries.find((e) => e.id === entry.id);
       if (existing) {
@@ -190,6 +204,7 @@ function createHandlers({
       const input = settings && typeof settings === 'object' ? settings : {};
       const language = LANGUAGES.has(input.language) ? input.language : 'en';
       const curseforgeApiKey = typeof input.curseforgeApiKey === 'string' ? input.curseforgeApiKey.trim() : '';
+      const steamApiKey = typeof input.steamApiKey === 'string' ? input.steamApiKey.trim() : '';
       const theme = THEMES.has(input.theme) ? input.theme : data.settings.theme;
       const autoRefresh = typeof input.autoRefresh === 'boolean' ? input.autoRefresh : data.settings.autoRefresh;
       const background = typeof input.background === 'boolean' ? input.background : data.settings.background;
@@ -200,7 +215,7 @@ function createHandlers({
       return finish({
         ...data,
         settings: {
-          searchMode, tableSort, language, curseforgeApiKey, theme, autoRefresh, background, checkHours, startWithWindows, prismPath: data.settings.prismPath,
+          searchMode, tableSort, language, curseforgeApiKey, steamApiKey, theme, autoRefresh, background, checkHours, startWithWindows, prismPath: data.settings.prismPath,
         },
       });
     });
@@ -247,20 +262,21 @@ function createHandlers({
       if (!clean) return sortedCopy(data);
       let n = 1;
       while (data.lists.some((l) => l.id === `list-${n}`)) n += 1;
-      const list = { id: `list-${n}`, name: clean };
-      return finish({ ...data, lists: [...data.lists, list], activeList: list.id });
+      const list = { id: `list-${n}`, name: clean, game: gameOfList(data, data.activeList).id };
+      return finish(activate({ ...data, lists: [...data.lists, list] }, list.id));
     });
   }
 
   function deleteList(id) {
     return withLock(async () => {
       const data = store.load();
-      if (id === 'main' || !data.lists.some((l) => l.id === id)) return sortedCopy(data);
+      if (GAMES.some((g) => g.home === id) || !data.lists.some((l) => l.id === id)) return sortedCopy(data);
       const entries = data.entries
         .map((e) => leaveList(e, id))
         .filter((e) => e.lists.length > 0);
       const lists = data.lists.filter((l) => l.id !== id);
-      return finish({ ...data, lists, entries, activeList: data.activeList === id ? 'main' : data.activeList });
+      const next = { ...data, lists, entries };
+      return finish(data.activeList === id ? activate(next, gameOfList(data, id).home) : next);
     });
   }
 
@@ -268,27 +284,46 @@ function createHandlers({
     return withLock(async () => {
       const data = store.load();
       if (!data.lists.some((l) => l.id === id)) return sortedCopy(data);
-      return finish({ ...data, activeList: id });
+      return finish(activate(data, id));
+    });
+  }
+
+  // Remember the list per game, so a game tab reopens where it was left.
+  function activate(data, listId) {
+    const game = gameOfList(data, listId).id;
+    return { ...data, activeList: listId, lastList: { ...data.lastList, [game]: listId } };
+  }
+
+  function setGame(id) {
+    return withLock(async () => {
+      const data = store.load();
+      const game = gameById(id);
+      if (game.id !== id || gameOfList(data, data.activeList).id === id) return sortedCopy(data);
+      const last = data.lastList[id];
+      const listId = data.lists.some((l) => l.id === last && l.game === id) ? last : game.home;
+      return finish(activate(data, listId));
     });
   }
 
   // Add many projects to the active list at once. `patches` may carry fields to set on
-  // each entry (note, installed). New ones are fetched outside the lock.
-  async function addItems(items) {
+  // each entry (note, installed). New ones are fetched outside the lock. `listId` is
+  // fixed by the caller before any network wait, so switching tabs cannot move them.
+  async function addItems(items, listId) {
     const { addedIds } = await withLock(async () => {
       const data = store.load();
+      const allowed = data.lists.some((l) => l.id === listId) ? gameOfList(data, listId).sources : [];
       const byId = new Map(data.entries.map((e) => [e.id, e]));
       const added = [];
-      for (const { result, patch } of items) {
+      for (const { result, patch } of items.filter((i) => allowed.includes(i.result.source))) {
         const fresh = tracker.entryFromResult(result);
         const existing = byId.get(fresh.id);
         const { installed, ...fields } = patch || {};
-        const installs = { ...(existing && existing.installs), ...(installed ? { [data.activeList]: installed } : {}) };
+        const installs = { ...(existing && existing.installs), ...(installed ? { [listId]: installed } : {}) };
         if (existing) {
-          const lists = existing.lists.includes(data.activeList) ? existing.lists : [...existing.lists, data.activeList];
+          const lists = existing.lists.includes(listId) ? existing.lists : [...existing.lists, listId];
           byId.set(fresh.id, { ...existing, lists, installs });
         } else {
-          byId.set(fresh.id, { ...fresh, ...fields, installs, lists: [data.activeList] });
+          byId.set(fresh.id, { ...fresh, ...fields, installs, lists: [listId] });
           added.push(fresh.id);
         }
       }
@@ -307,23 +342,25 @@ function createHandlers({
   // "Follow all" on one page of search results.
   async function addMany(results) {
     const clean = (Array.isArray(results) ? results : []).slice(0, MAX_ADD).map(sanitizeResult).filter(Boolean);
-    return addItems(clean.map((result) => ({ result })));
+    return addItems(clean.map((result) => ({ result })), store.load().activeList);
   }
 
   async function exportList() {
     const data = store.load();
     const list = data.lists.find((l) => l.id === data.activeList);
-    return serializeList(list ? list.name : '', inActiveList(data));
+    return serializeList(list ? list.name : '', inActiveList(data), gameOfList(data, data.activeList).id);
   }
 
   async function importList(text) {
     const parsed = parseList(text);
     if (!parsed) return { error: 'BAD_FILE' };
+    const data = store.load();
+    if (parsed.game !== gameOfList(data, data.activeList).id) return { error: 'WRONG_GAME' };
     const items = parsed.items.map(({ source, projectId, name, kind, note }) => ({
       result: { source, projectId, name, kind, iconUrl: null },
       patch: { note },
     }));
-    return { data: await addItems(items), count: items.length };
+    return { data: await addItems(items, data.activeList), count: items.length };
   }
 
   /**
@@ -333,6 +370,7 @@ function createHandlers({
    * @param {string} dir the folder, remembered so updates can be installed into it
    */
   async function importMods(files, dir) {
+    const listId = store.load().activeList;
     try {
       const items = [];
       const recognised = new Set();
@@ -370,10 +408,26 @@ function createHandlers({
       }
 
       const unknown = files.filter((f) => !recognised.has(f.file)).map((f) => f.file);
-      return { data: await addItems(items), total: files.length, found: files.length - unknown.length, unknown, curseforgeError };
+      return { data: await addItems(items, listId), total: files.length, found: files.length - unknown.length, unknown, curseforgeError };
     } catch (err) {
       return { error: (err && err.code) || 'UNKNOWN' };
     }
+  }
+
+  // Add the Workshop mods Steam has downloaded for the game of the active list.
+  function importWorkshop(ids) {
+    const data = store.load();
+    const game = gameOfList(data, data.activeList);
+    return guarded(async () => {
+      if (!game.sources.includes('steam')) return { error: 'UNKNOWN' };
+      const details = await steam.getDetails(ids, fetchFn);
+      const items = Array.from(details.values())
+        .filter((d) => [Number(d.consumer_app_id), Number(d.creator_app_id)].includes(steam.APPS[game.id]))
+        .map((d) => ({
+          result: { source: 'steam', projectId: String(d.publishedfileid), name: d.title, kind: 'mod', iconUrl: d.preview_url || null },
+        }));
+      return { data: await addItems(items, data.activeList), total: ids.length, found: items.length };
+    });
   }
 
   function findEntry(data, id) {
@@ -523,12 +577,18 @@ function createHandlers({
     });
   }
 
-  // Modpack contents; only Modrinth publishes them through its API.
+  // Modpack contents (Modrinth publishes them) or the mods of a Steam collection.
   function getContents(entryId) {
     return guarded(async () => {
       const data = store.load();
       const entry = findEntry(data, entryId);
-      if (!entry || entry.source !== 'modrinth' || entry.kind !== 'modpack') return { error: 'NOT_FOUND' };
+      if (!entry || entry.kind !== 'modpack') return { error: 'NOT_FOUND' };
+      if (entry.source === 'steam') {
+        const have = new Set(inActiveList(data).filter((e) => e.source === 'steam').map((e) => e.projectId));
+        const mods = await steam.getContents(entry.projectId, fetchFn);
+        return { items: mods.map((m) => ({ ...m, tracked: have.has(m.projectId) })) };
+      }
+      if (entry.source !== 'modrinth') return { error: 'NOT_FOUND' };
       const { projectIds, files } = await modrinth.getContents(entry.projectId, fetchFn);
       const projects = await modrinth.getProjects(projectIds, fetchFn);
       return { names: projects.map((p) => p.name).sort((a, b) => a.localeCompare(b)), files };
@@ -536,7 +596,7 @@ function createHandlers({
   }
 
   return {
-    getState, search, addEntry, addMany, removeEntry, removeMany, refreshAll, saveSettings, updateEntry, markSeen, openUrl, buildCsv,
+    getState, setGame, importWorkshop, search, addEntry, addMany, removeEntry, removeMany, refreshAll, saveSettings, updateEntry, markSeen, openUrl, buildCsv,
     createList, deleteList, setActiveList, exportList, importList, importMods, installUpdate, installAll, restoreUpdate, prismImport, setPrismPath,
     getChangelog, getDependencies, getContents,
   };

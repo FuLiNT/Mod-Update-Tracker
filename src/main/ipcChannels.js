@@ -27,6 +27,8 @@ const CHANNELS = Object.freeze({
   addMany: 'tracker:addMany',
   removeMany: 'tracker:removeMany',
   choosePrism: 'tracker:choosePrism',
+  setGame: 'tracker:setGame',
+  importWorkshop: 'tracker:importWorkshop',
 });
 
 // Main -> renderer notice that stored data changed (background check).

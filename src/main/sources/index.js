@@ -2,6 +2,7 @@
 
 const modrinth = require('./modrinth');
 const curseforge = require('./curseforge');
+const steam = require('./steam');
 const { makeError } = require('./errors');
 
 /**
@@ -58,7 +59,8 @@ async function getLatest(source, projectId, settings, fetchFn) {
  * @param {Settings} settings
  * @param {FetchFn} fetchFn
  */
-async function getInfo(source, projectId, settings, fetchFn, known) {
+async function getInfo(source, projectId, settings, fetchFn, known, kind) {
+  if (source === 'steam') return steam.getInfo(projectId, kind, fetchFn, known);
   if (source === 'modrinth') return modrinth.getInfo(projectId, fetchFn, known);
   if (source === 'curseforge') return curseforge.getInfo(projectId, settings && settings.curseforgeApiKey, fetchFn);
   return unknownSource(source);

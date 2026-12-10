@@ -2,15 +2,16 @@
 
 const FORMAT = 'mod-update-tracker/list';
 const MAX_ITEMS = 1000;
-const SOURCES = new Set(['modrinth', 'curseforge']);
+const { gameById } = require('../shared/games');
 
 /**
  * Serialise a list for sharing or backup. Settings (and the API key) are never included.
  * @param {string} name
  * @param {import('./tracker').TrackedEntry[]} entries
+ * @param {string} [game]
  * @returns {string}
  */
-function serializeList(name, entries) {
+function serializeList(name, entries, game = 'minecraft') {
   const items = entries.map((e) => ({
     source: e.source,
     projectId: e.projectId,
@@ -18,13 +19,13 @@ function serializeList(name, entries) {
     kind: e.kind,
     note: e.note || '',
   }));
-  return JSON.stringify({ format: FORMAT, version: 1, name, items }, null, 2);
+  return JSON.stringify({ format: FORMAT, version: 1, game, name, items }, null, 2);
 }
 
 /**
  * Parse a shared list. Returns null when the text is not such a file; bad items are dropped.
  * @param {string} text
- * @returns {{name: string, items: object[]}|null}
+ * @returns {{name: string, game: string, items: object[]}|null}
  */
 function parseList(text) {
   let doc;
@@ -34,9 +35,10 @@ function parseList(text) {
     return null;
   }
   if (!doc || doc.format !== FORMAT || !Array.isArray(doc.items)) return null;
+  const game = gameById(doc.game); // files from before games are Minecraft's
   const items = [];
   for (const it of doc.items.slice(0, MAX_ITEMS)) {
-    if (!it || !SOURCES.has(it.source)) continue;
+    if (!it || !game.sources.includes(it.source)) continue;
     const projectId = typeof it.projectId === 'string' ? it.projectId.trim() : '';
     const name = typeof it.name === 'string' ? it.name.trim() : '';
     if (!projectId || !name) continue;
@@ -48,7 +50,7 @@ function parseList(text) {
       note: typeof it.note === 'string' ? it.note.slice(0, 1000) : '',
     });
   }
-  return { name: typeof doc.name === 'string' ? doc.name : '', items };
+  return { name: typeof doc.name === 'string' ? doc.name : '', game: game.id, items };
 }
 
 module.exports = { serializeList, parseList };

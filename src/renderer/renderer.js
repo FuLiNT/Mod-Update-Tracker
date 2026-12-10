@@ -7,7 +7,8 @@
     releaseForVersion, collectVersions, channelCounts, supports, availableUpdate, compareVersions, shortVersion, isStale,
   } = globalThis.ModTrackerInsights;
 
-  const COLUMN_COUNT = 6;
+  const { gameOfList } = globalThis.games;
+  const SOURCE_NAMES = { modrinth: 'Modrinth', curseforge: 'CurseForge', steam: 'Steam Workshop' };
   const SORT_KEYS = ['name', 'lastUpdate', 'version', 'minecraft', 'downloads'];
   const LOADERS = [['forge', 'Forge'], ['fabric', 'Fabric'], ['neoforge', 'NeoForge'], ['quilt', 'Quilt']];
   // Results per request; a shorter page means the end was reached.
@@ -19,7 +20,7 @@
   const state = {
     data: {
       settings: {
-        language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6,
+        language: 'en', curseforgeApiKey: '', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6,
         startWithWindows: false, searchMode: 'scroll', tableSort: 'lastUpdate',
       },
       lists: [{ id: 'main', name: '' }],
@@ -52,6 +53,11 @@
     settingsTitle: $('settings-title'),
     apiKeyLabel: $('api-key-label'),
     apiKey: $('api-key'),
+    gameTabs: $('game-tabs'),
+    steamKeyLabel: $('steam-key-label'),
+    steamKey: $('steam-key'),
+    saveSteamKey: $('save-steam-key'),
+    steamHelp: $('steam-help'),
     saveSettings: $('save-settings'),
     settingsHelp: $('settings-help'),
     themeLabel: $('theme-label'),
@@ -111,7 +117,18 @@
   };
 
   const lang = () => state.data.settings.language;
-  const t = (key, params) => translate(lang(), key, params);
+  const game = () => gameOfList(state.data, state.data.activeList);
+  const onSteam = () => game().sources.includes('steam');
+  // On a Steam tab a `steam.<key>` text, when there is one, replaces the Minecraft wording.
+  const t = (key, params) => {
+    if (onSteam()) {
+      const own = translate(lang(), `steam.${key}`, params);
+      if (own !== `steam.${key}`) return own;
+    }
+    return translate(lang(), key, params);
+  };
+  // Steam mods have no version names, so that column is left out.
+  const sortKeys = () => SORT_KEYS.filter((key) => key !== 'version' || !onSteam());
 
   function h(tag, className, text) {
     const node = document.createElement(tag);
@@ -184,6 +201,22 @@
     el.settingsBtn.textContent = t('settings.title');
     el.settingsTitle.textContent = t('settings.title');
     el.apiKeyLabel.textContent = t('settings.curseforgeKey');
+    el.steamKeyLabel.textContent = t('settings.steamKey');
+    el.steamHelp.textContent = t('settings.steamHelp');
+    el.saveSteamKey.textContent = t('settings.save');
+    el.gameTabs.setAttribute('aria-label', t('game.label'));
+    for (const btn of el.gameTabs.querySelectorAll('.tab')) {
+      const active = btn.dataset.game === game().id;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+    for (const option of el.sourceSelect.options) {
+      option.hidden = !game().sources.includes(option.value);
+      option.disabled = option.hidden;
+    }
+    if (!game().sources.includes(el.sourceSelect.value)) el.sourceSelect.value = game().sources[0];
+    el.sourceSelect.hidden = game().sources.length === 1;
+    el.loaderSelect.hidden = onSteam();
     el.settingsHelp.textContent = t('settings.curseforgeHelp');
     el.saveSettings.textContent = t('settings.save');
     el.themeLabel.textContent = t('settings.theme');
@@ -245,7 +278,7 @@
 
   function renderHead() {
     el.headRow.textContent = '';
-    for (const key of SORT_KEYS) {
+    for (const key of sortKeys()) {
       const th = h('th');
       th.scope = 'col';
       const active = state.sort.key === key;
@@ -275,9 +308,10 @@
 
   // The version list depends on the entries, so it is rebuilt with the table.
   function renderFilters() {
-    fillSelect(el.listSelect, state.data.lists.map((l) => [l.id, listName(l)]), state.data.activeList);
+    const lists = state.data.lists.filter((l) => (l.game || 'minecraft') === game().id);
+    fillSelect(el.listSelect, lists.map((l) => [l.id, listName(l)]), state.data.activeList);
     el.listSelect.setAttribute('aria-label', t('list.label'));
-    el.deleteListBtn.disabled = state.data.activeList === 'main';
+    el.deleteListBtn.disabled = state.data.activeList === game().home;
     fillSelect(el.loaderSelect, [['', t('filter.allLoaders')], ...LOADERS], state.loaderFilter);
     el.loaderSelect.setAttribute('aria-label', t('filter.loader'));
     const versions = collectVersions(listEntries());
@@ -304,7 +338,7 @@
     const downloads = Number.isFinite(r.downloads) ? `${t('details.downloads', { count: formatCount(r.downloads) })} · ` : '';
     body.appendChild(h('div', 'result-summary', downloads + summary));
     li.appendChild(body);
-    li.appendChild(h('span', 'badge source', r.source === 'curseforge' ? 'CurseForge' : 'Modrinth'));
+    li.appendChild(h('span', 'badge source', SOURCE_NAMES[r.source]));
     const isTracked = tracked.has(`${r.source}:${r.projectId}`);
     const btn = h('button', isTracked ? '' : 'primary', isTracked ? t('search.tracked') : t('search.add'));
     btn.type = 'button';
@@ -398,6 +432,7 @@
     trackedKeys,
     rerender: () => renderTable(),
     add: (project) => onAdd(project),
+    addMany: (projects) => runListAction(() => window.api.addMany(projects)),
     saveNote: (id, note) => onSaveNote(id, note),
     install: (entry) => onInstall(entry),
     restore: (entry) => onRestore(entry),
@@ -407,7 +442,7 @@
   function renderDetails(entry) {
     const tr = h('tr', 'details-row');
     const td = h('td');
-    td.colSpan = COLUMN_COUNT;
+    td.colSpan = sortKeys().length + 1;
     td.appendChild(globalThis.ModTrackerDetails.build(detailsUi, entry));
     tr.appendChild(td);
     return tr;
@@ -431,8 +466,7 @@
     // Type and source sit under the name instead of taking two columns.
     const title = h('div', 'entry-title');
     title.appendChild(h('span', 'entry-name', entry.name));
-    const source = entry.source === 'curseforge' ? 'CurseForge' : 'Modrinth';
-    title.appendChild(h('span', 'entry-meta', `${t(`kind.${entry.kind}`)} · ${source}`));
+    title.appendChild(h('span', 'entry-meta', `${t(`kind.${entry.kind}`)} · ${SOURCE_NAMES[entry.source]}`));
     wrap.appendChild(title);
     if (availableUpdate(entry)) wrap.appendChild(h('span', 'badge warn', t('row.updateAvailable')));
     const missing = missingDependencies(entry, have);
@@ -466,7 +500,7 @@
       mine.title = entry.installed.versionName;
       versionTd.appendChild(mine);
     }
-    tr.appendChild(versionTd);
+    if (!onSteam()) tr.appendChild(versionTd);
     if (release) {
       tr.appendChild(minecraftCell(release));
     } else {
@@ -521,7 +555,7 @@
       case 'name': return entry.name;
       case 'version': return release ? release.versionName : null;
       case 'minecraft': {
-        const versions = release ? release.gameVersions.filter((v) => /^\d+\.\d+(\.\d+)?$/.test(v)) : [];
+        const versions = release ? release.gameVersions.filter((v) => (onSteam() ? /\d/ : /^\d+\.\d+(\.\d+)?$/).test(v)) : [];
         return versions.sort(compareVersions)[versions.length - 1] || null;
       }
       case 'downloads': return entry.stats ? entry.stats.downloads : null;
@@ -593,7 +627,7 @@
     const counts = channelCounts(rows.map((r) => r.release).filter(Boolean));
     const parts = [t('stats.tracked', { count: total })];
     if (rows.length !== total) parts.push(t('stats.shown', { count: rows.length }));
-    for (const channel of ['release', 'beta', 'alpha']) {
+    for (const channel of onSteam() ? [] : ['release', 'beta', 'alpha']) {
       parts.push(`${t(`channel.${channel}`)}: ${counts[channel]}`);
     }
     el.stats.textContent = total === 0 ? '' : parts.join(' · ');
@@ -638,6 +672,7 @@
   function applyData(data) {
     state.data = data;
     if (document.activeElement !== el.apiKey) el.apiKey.value = data.settings.curseforgeApiKey || '';
+    if (document.activeElement !== el.steamKey) el.steamKey.value = data.settings.steamApiKey || '';
     render();
   }
 
@@ -862,7 +897,7 @@
 
   async function onDeleteList() {
     const list = state.data.lists.find((l) => l.id === state.data.activeList);
-    if (!list || list.id === 'main' || !window.confirm(t('list.confirmDelete', { name: list.name }))) return;
+    if (!list || list.id === game().home || !window.confirm(t('list.confirmDelete', { name: list.name }))) return;
     await runListAction(() => window.api.deleteList(list.id));
   }
 
@@ -970,6 +1005,7 @@
       applyData(await window.api.saveSettings({
         language: lang(),
         curseforgeApiKey: el.apiKey.value.trim(),
+        steamApiKey: el.steamKey.value.trim(),
         theme: state.data.settings.theme,
         autoRefresh: state.data.settings.autoRefresh,
         background: state.data.settings.background,
@@ -984,7 +1020,30 @@
     }
   }
 
+  // Another game: its own list, and nothing left over from the one before.
+  function onGame(id) {
+    if (id === game().id) return Promise.resolve();
+    state.searchSeq += 1;
+    state.results = null;
+    state.page = null;
+    state.versionFilter = '';
+    state.loaderFilter = '';
+    state.expanded.clear();
+    el.searchInput.value = '';
+    el.newListForm.hidden = true;
+    showStatus('');
+    if (id !== 'minecraft' && state.sort.key === 'version') state.sort = { key: 'lastUpdate', dir: -1 };
+    return runListAction(() => window.api.setGame(id));
+  }
+
   function bind() {
+    for (const btn of el.gameTabs.querySelectorAll('.tab')) {
+      btn.addEventListener('click', () => onGame(btn.dataset.game));
+    }
+    el.saveSteamKey.addEventListener('click', () => saveSettings());
+    el.steamKey.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') saveSettings();
+    });
     el.searchForm.addEventListener('submit', onSearch);
     el.results.addEventListener('scroll', maybeLoadMore);
     el.closeResults.addEventListener('click', () => {
@@ -1064,9 +1123,9 @@
       (res) => t('import.list', { count: res.count }),
     ));
     el.importModsBtn.addEventListener('click', () => onImport(
-      () => window.api.importMods(),
+      () => (onSteam() ? window.api.importWorkshop() : window.api.importMods()),
       (res) => t('import.mods', { found: res.found, total: res.total })
-        + (res.unknown.length ? ` ${t('import.unknown', { names: res.unknown.slice(0, 5).join(', ') })}` : '')
+        + (res.unknown && res.unknown.length ? ` ${t('import.unknown', { names: res.unknown.slice(0, 5).join(', ') })}` : '')
         + (res.curseforgeError ? ` ${t('import.curseforgeFailed', { reason: errorText(res.curseforgeError) })}` : ''),
     ));
     el.versionSelect.addEventListener('change', () => {

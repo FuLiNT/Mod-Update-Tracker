@@ -130,6 +130,7 @@ button.busy { cursor: progress; }
 }
 
 .tabs { display: flex; gap: 6px; }
+.game-tabs { flex-wrap: wrap; }
 .tab.active { background: var(--accent-dark); border-color: var(--accent); color: #fff; }
 
 .table-wrap { position: relative; overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }

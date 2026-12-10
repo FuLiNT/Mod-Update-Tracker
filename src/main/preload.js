@@ -31,5 +31,7 @@ contextBridge.exposeInMainWorld('api', {
   addMany: (results) => ipcRenderer.invoke('tracker:addMany', results),
   removeMany: (ids) => ipcRenderer.invoke('tracker:removeMany', ids),
   choosePrism: () => ipcRenderer.invoke('tracker:choosePrism'),
+  setGame: (game) => ipcRenderer.invoke('tracker:setGame', game),
+  importWorkshop: () => ipcRenderer.invoke('tracker:importWorkshop'),
   onChanged: (callback) => ipcRenderer.on('tracker:changed', () => callback()),
 });

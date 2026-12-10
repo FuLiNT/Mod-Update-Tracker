@@ -2,6 +2,7 @@
 
 const sources = require('./sources');
 const modrinth = require('./sources/modrinth');
+const steam = require('./sources/steam');
 
 /**
  * @typedef {import('./sources').SearchResult} SearchResult
@@ -60,10 +61,13 @@ async function refreshAll(entries, settings, fetchFn, now, concurrency = 4) {
   const results = new Array(entries.length);
   let next = 0;
 
-  // One bulk request for Modrinth's counts halves the requests of a big list. If it
-  // fails, each entry asks for its own.
-  const ids = entries.filter((e) => e.source === 'modrinth').map((e) => e.projectId);
-  const known = ids.length > 1 ? await modrinth.getStats(ids, fetchFn).catch(() => new Map()) : new Map();
+  // One bulk request covers Modrinth's counts and Steam's whole details, keeping big
+  // lists inside the rate limits. If it fails, each entry asks for its own.
+  async function bulk(source, load) {
+    const ids = entries.filter((e) => e.source === source).map((e) => e.projectId);
+    return ids.length > 1 ? load(ids, fetchFn).catch(() => new Map()) : new Map();
+  }
+  const known = { modrinth: await bulk('modrinth', modrinth.getStats), steam: await bulk('steam', steam.getDetails) };
 
   async function worker() {
     while (next < entries.length) {
@@ -71,8 +75,8 @@ async function refreshAll(entries, settings, fetchFn, now, concurrency = 4) {
       next += 1;
       const entry = entries[i];
       try {
-        const stats = entry.source === 'modrinth' ? known.get(entry.projectId) : undefined;
-        const info = await sources.getInfo(entry.source, entry.projectId, settings, fetchFn, stats);
+        const found = known[entry.source] && known[entry.source].get(entry.projectId);
+        const info = await sources.getInfo(entry.source, entry.projectId, settings, fetchFn, found, entry.kind);
         results[i] = {
           ...entry,
           latest: info.latest,
