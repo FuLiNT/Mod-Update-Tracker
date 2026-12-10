@@ -65,13 +65,13 @@ async function getJson(url, apiKey, fetchFn, init = {}) {
  * @param {number} [offset] number of results to skip (paging)
  * @returns {Promise<SearchResult[]>}
  */
-async function search(query, kind, apiKey, fetchFn, sort = 'relevance', offset = 0) {
+async function search(query, kind, apiKey, fetchFn, sort = 'relevance', offset = 0, limit = SEARCH_LIMIT) {
   const text = typeof query === 'string' ? query.trim() : '';
   const sortField = SORT_FIELD[sort];
   if (text === '' && !sortField) return [];
   const key = requireKey(apiKey);
   const classId = kind === 'modpack' ? CLASS_ID_MODPACKS : CLASS_ID_MODS;
-  let url = `${BASE}/mods/search?gameId=${MINECRAFT_GAME_ID}&classId=${classId}&pageSize=${SEARCH_LIMIT}&index=${offset}`;
+  let url = `${BASE}/mods/search?gameId=${MINECRAFT_GAME_ID}&classId=${classId}&pageSize=${limit}&index=${offset}`;
   if (text) url += `&searchFilter=${encodeURIComponent(text)}`;
   if (sortField) url += `&sortField=${sortField}&sortOrder=desc`;
   const body = await getJson(url, key, fetchFn);

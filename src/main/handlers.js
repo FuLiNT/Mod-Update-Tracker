@@ -17,6 +17,10 @@ const SORTS = new Set(['relevance', 'downloads', 'popular', 'updated']);
 const MAX_OFFSET = 5000;
 const CHECK_HOURS = new Set([1, 3, 6, 12, 24]);
 const LIST_NAME_LIMIT = 40;
+const PAGE_SIZES = new Set([20, 50]);
+const MAX_ADD = 50;
+const SEARCH_MODES = new Set(['scroll', 'pages']);
+const TABLE_SORTS = new Set(['lastUpdate', 'name', 'downloads']);
 const THEMES = new Set(['dark', 'light']);
 const NOTE_LIMIT = 1000;
 const EXTERNAL_HOSTS = new Set(['modrinth.com', 'www.modrinth.com', 'curseforge.com', 'www.curseforge.com']);
@@ -107,14 +111,15 @@ function createHandlers({
     return sortedCopy(store.load());
   }
 
-  async function search(query, kind, source, sort, offset) {
+  async function search(query, kind, source, sort, offset, limit) {
     if (!SOURCES.has(source)) return { error: 'UNKNOWN' };
     const safeSort = SORTS.has(sort) ? sort : 'relevance';
     const safeOffset = Number.isInteger(offset) && offset > 0 ? Math.min(offset, MAX_OFFSET) : 0;
     const safeKind = kind === 'modpack' ? 'modpack' : 'mod';
     const { settings } = store.load();
     try {
-      const results = await sources.search(source, query, safeKind, settings, fetchFn, safeSort, safeOffset);
+      const safeLimit = PAGE_SIZES.has(limit) ? limit : 20;
+      const results = await sources.search(source, query, safeKind, settings, fetchFn, safeSort, safeOffset, safeLimit);
       return { results };
     } catch (err) {
       return { error: (err && err.code) || 'UNKNOWN' };
@@ -140,17 +145,20 @@ function createHandlers({
     });
   }
 
-  function removeEntry(id) {
+  function removeMany(ids) {
     return withLock(async () => {
       const data = store.load();
-      if (typeof id !== 'string') return sortedCopy(data);
+      const gone = new Set((Array.isArray(ids) ? ids : []).filter((id) => typeof id === 'string'));
+      if (gone.size === 0) return sortedCopy(data);
       // Leaves the other lists alone; an entry in no list is dropped.
       const entries = data.entries
-        .map((e) => (e.id === id ? { ...e, lists: e.lists.filter((l) => l !== data.activeList) } : e))
+        .map((e) => (gone.has(e.id) ? { ...e, lists: e.lists.filter((l) => l !== data.activeList) } : e))
         .filter((e) => e.lists.length > 0);
       return finish({ ...data, entries });
     });
   }
+
+  const removeEntry = (id) => removeMany([id]);
 
   async function refreshAll() {
     // Network I/O happens outside the lock; the result is merged into fresh data.
@@ -178,10 +186,12 @@ function createHandlers({
       const background = typeof input.background === 'boolean' ? input.background : data.settings.background;
       const checkHours = CHECK_HOURS.has(input.checkHours) ? input.checkHours : data.settings.checkHours;
       const startWithWindows = typeof input.startWithWindows === 'boolean' ? input.startWithWindows : data.settings.startWithWindows;
+      const searchMode = SEARCH_MODES.has(input.searchMode) ? input.searchMode : data.settings.searchMode;
+      const tableSort = TABLE_SORTS.has(input.tableSort) ? input.tableSort : data.settings.tableSort;
       return finish({
         ...data,
         settings: {
-          language, curseforgeApiKey, theme, autoRefresh, background, checkHours, startWithWindows, prismPath: data.settings.prismPath,
+          searchMode, tableSort, language, curseforgeApiKey, theme, autoRefresh, background, checkHours, startWithWindows, prismPath: data.settings.prismPath,
         },
       });
     });
@@ -255,7 +265,7 @@ function createHandlers({
 
   // Add many projects to the active list at once. `patches` may carry fields to set on
   // each entry (note, installed). New ones are fetched outside the lock.
-  async function addMany(items) {
+  async function addItems(items) {
     const { addedIds } = await withLock(async () => {
       const data = store.load();
       const byId = new Map(data.entries.map((e) => [e.id, e]));
@@ -284,6 +294,12 @@ function createHandlers({
     });
   }
 
+  // "Follow all" on one page of search results.
+  async function addMany(results) {
+    const clean = (Array.isArray(results) ? results : []).slice(0, MAX_ADD).map(sanitizeResult).filter(Boolean);
+    return addItems(clean.map((result) => ({ result })));
+  }
+
   async function exportList() {
     const data = store.load();
     const list = data.lists.find((l) => l.id === data.activeList);
@@ -297,7 +313,7 @@ function createHandlers({
       result: { source, projectId, name, kind, iconUrl: null },
       patch: { note },
     }));
-    return { data: await addMany(items), count: items.length };
+    return { data: await addItems(items), count: items.length };
   }
 
   /**
@@ -344,7 +360,7 @@ function createHandlers({
       }
 
       const unknown = files.filter((f) => !recognised.has(f.file)).map((f) => f.file);
-      return { data: await addMany(items), total: files.length, found: files.length - unknown.length, unknown, curseforgeError };
+      return { data: await addItems(items), total: files.length, found: files.length - unknown.length, unknown, curseforgeError };
     } catch (err) {
       return { error: (err && err.code) || 'UNKNOWN' };
     }
@@ -502,7 +518,7 @@ function createHandlers({
   }
 
   return {
-    getState, search, addEntry, removeEntry, refreshAll, saveSettings, updateEntry, markSeen, openUrl, buildCsv,
+    getState, search, addEntry, addMany, removeEntry, removeMany, refreshAll, saveSettings, updateEntry, markSeen, openUrl, buildCsv,
     createList, deleteList, setActiveList, exportList, importList, importMods, installUpdate, installAll, restoreUpdate, prismImport, setPrismPath,
     getChangelog, getDependencies, getContents,
   };

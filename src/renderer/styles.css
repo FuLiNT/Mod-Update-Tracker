@@ -238,3 +238,4 @@ pre.changelog {
   overflow-wrap: anywhere;
 }
 .contents { margin: 0; max-height: 160px; overflow: auto; }
+.pager { justify-content: center; margin-top: 8px; }

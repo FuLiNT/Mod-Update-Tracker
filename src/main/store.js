@@ -6,7 +6,7 @@ const path = require('node:path');
 function defaultData() {
   return {
     settings: {
-      language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '',
+      language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate',
     },
     lists: [{ id: 'main', name: '' }],
     activeList: 'main',

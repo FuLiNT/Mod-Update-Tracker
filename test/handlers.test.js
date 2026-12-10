@@ -107,8 +107,8 @@ test('refreshAll sets lastCheckedAt and persists', async () => {
 test('saveSettings persists only known settings, trims the key', async () => {
   const { handlers, store } = setup(fakeFetch({}));
   const data = await handlers.saveSettings({ language: 'tr', curseforgeApiKey: '  abc  ', evil: 1 });
-  assert.deepEqual(data.settings, { language: 'tr', curseforgeApiKey: 'abc', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '' });
-  assert.deepEqual(store.load().settings, { language: 'tr', curseforgeApiKey: 'abc', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '' });
+  assert.deepEqual(data.settings, { language: 'tr', curseforgeApiKey: 'abc', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate' });
+  assert.deepEqual(store.load().settings, { language: 'tr', curseforgeApiKey: 'abc', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate' });
   const bad = await handlers.saveSettings({ language: 'fr', curseforgeApiKey: 42 });
   assert.equal(bad.settings.language, 'en');
   assert.equal(bad.settings.curseforgeApiKey, '');
@@ -189,7 +189,7 @@ test('refreshAll mid-flight does not revert remove, add, or settings changes', a
   const ids = data.entries.map((e) => e.id).sort();
   assert.deepEqual(ids, ['modrinth:a', 'modrinth:c']);
   assert.equal(data.entries.find((e) => e.id === 'modrinth:a').latest.publishedAt, dates.a);
-  assert.deepEqual(data.settings, { language: 'tr', curseforgeApiKey: 'newkey', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '' });
+  assert.deepEqual(data.settings, { language: 'tr', curseforgeApiKey: 'newkey', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate' });
   assert.equal(data.lastCheckedAt, NOW.toISOString());
   const persisted = store.load();
   assert.deepEqual(persisted.entries.map((e) => e.id).sort(), ['modrinth:a', 'modrinth:c']);

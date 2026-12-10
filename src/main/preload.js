@@ -6,7 +6,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
   getState: () => ipcRenderer.invoke('tracker:getState'),
-  search: (query, kind, source, sort, offset) => ipcRenderer.invoke('tracker:search', query, kind, source, sort, offset),
+  search: (query, kind, source, sort, offset, limit) => ipcRenderer.invoke('tracker:search', query, kind, source, sort, offset, limit),
   addEntry: (result) => ipcRenderer.invoke('tracker:addEntry', result),
   removeEntry: (id) => ipcRenderer.invoke('tracker:removeEntry', id),
   refreshAll: () => ipcRenderer.invoke('tracker:refreshAll'),
@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('api', {
   installAll: () => ipcRenderer.invoke('tracker:installAll'),
   restoreUpdate: (entryId) => ipcRenderer.invoke('tracker:restoreUpdate', entryId),
   prismImport: (entryId) => ipcRenderer.invoke('tracker:prismImport', entryId),
+  addMany: (results) => ipcRenderer.invoke('tracker:addMany', results),
+  removeMany: (ids) => ipcRenderer.invoke('tracker:removeMany', ids),
   choosePrism: () => ipcRenderer.invoke('tracker:choosePrism'),
   onChanged: (callback) => ipcRenderer.on('tracker:changed', () => callback()),
 });

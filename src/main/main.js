@@ -192,6 +192,8 @@ function start() {
   ipcMain.handle(CHANNELS.installAll, () => handlers.installAll());
   ipcMain.handle(CHANNELS.restoreUpdate, (_event, ...args) => handlers.restoreUpdate(...args));
   ipcMain.handle(CHANNELS.prismImport, (_event, ...args) => handlers.prismImport(...args));
+  ipcMain.handle(CHANNELS.addMany, (_event, ...args) => handlers.addMany(...args));
+  ipcMain.handle(CHANNELS.removeMany, (_event, ...args) => handlers.removeMany(...args));
   // The path comes from this dialog, never from the renderer.
   ipcMain.handle(CHANNELS.choosePrism, async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {

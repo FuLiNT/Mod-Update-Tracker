@@ -30,6 +30,8 @@
     <div class="settings-grid">
       <label for="theme-select" id="theme-label"></label>
       <select id="theme-select"></select>
+      <label for="search-mode" id="search-mode-label"></label>
+      <select id="search-mode"></select>
       <label class="check"><input id="auto-refresh" type="checkbox"><span id="auto-refresh-label"></span></label>
       <label class="check"><input id="background" type="checkbox"><span id="background-label"></span></label>
       <label for="check-hours" id="check-hours-label"></label>
@@ -59,6 +61,12 @@
     <div class="results-head"><button type="button" id="close-results" class="small"></button></div>
     <ul id="results" class="results"></ul>
     <p id="results-message" class="help" hidden></p>
+    <div id="pager" class="filters pager" hidden>
+      <button type="button" id="prev-page"></button>
+      <span id="page-label"></span>
+      <button type="button" id="next-page"></button>
+      <button type="button" id="follow-all" class="primary"></button>
+    </div>
   </section>
 
   <div class="filters list-bar">
@@ -70,6 +78,7 @@
     </span>
     <button type="button" id="delete-list-btn"></button>
     <span class="spacer"></span>
+    <button type="button" id="mark-seen-btn"></button>
     <button type="button" id="import-mods-btn"></button>
     <button type="button" id="import-list-btn"></button>
     <button type="button" id="export-list-btn"></button>
@@ -83,6 +92,8 @@
     </nav>
     <select id="version-select"></select>
     <select id="loader-select"></select>
+    <select id="table-sort"></select>
+    <button type="button" id="remove-stale-btn" hidden></button>
   </div>
 
   <main>
@@ -105,7 +116,6 @@
     </div>
     <div class="footer-actions">
       <button type="button" id="update-all-btn"></button>
-      <button type="button" id="mark-seen-btn"></button>
       <button type="button" id="export-btn"></button>
       <button type="button" id="refresh-btn" class="primary"></button>
     </div>

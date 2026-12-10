@@ -24,6 +24,8 @@ const CHANNELS = Object.freeze({
   installAll: 'tracker:installAll',
   restoreUpdate: 'tracker:restoreUpdate',
   prismImport: 'tracker:prismImport',
+  addMany: 'tracker:addMany',
+  removeMany: 'tracker:removeMany',
   choosePrism: 'tracker:choosePrism',
 });
 

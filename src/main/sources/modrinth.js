@@ -46,13 +46,13 @@ async function getJson(url, fetchFn, init = {}) {
  * @param {number} [offset] number of results to skip (paging)
  * @returns {Promise<SearchResult[]>}
  */
-async function search(query, kind, fetchFn, sort = 'relevance', offset = 0) {
+async function search(query, kind, fetchFn, sort = 'relevance', offset = 0, limit = SEARCH_LIMIT) {
   const text = typeof query === 'string' ? query.trim() : '';
   const index = INDEX_FOR_SORT[sort] || 'relevance';
   // Without a sort, an empty query has nothing to rank; with one it lists the top projects.
   if (text === '' && index === 'relevance') return [];
   const facets = JSON.stringify([[`project_type:${kind}`]]);
-  const url = `${BASE}/search?query=${encodeURIComponent(text)}&facets=${encodeURIComponent(facets)}&index=${index}&limit=${SEARCH_LIMIT}&offset=${offset}`;
+  const url = `${BASE}/search?query=${encodeURIComponent(text)}&facets=${encodeURIComponent(facets)}&index=${index}&limit=${limit}&offset=${offset}`;
   const body = await getJson(url, fetchFn);
   const hits = Array.isArray(body && body.hits) ? body.hits : [];
   return hits.map((h) => ({

@@ -4,20 +4,23 @@
   const { t: translate } = globalThis.ModTrackerI18n;
   const { relativeTime } = globalThis.ModTrackerRelativeTime;
   const {
-    releaseForVersion, collectVersions, channelCounts, supports, availableUpdate, compareVersions, shortVersion,
+    releaseForVersion, collectVersions, channelCounts, supports, availableUpdate, compareVersions, shortVersion, isStale,
   } = globalThis.ModTrackerInsights;
 
   const COLUMN_COUNT = 6;
   const SORT_KEYS = ['name', 'lastUpdate', 'version', 'minecraft', 'downloads'];
   const LOADERS = [['forge', 'Forge'], ['fabric', 'Fabric'], ['neoforge', 'NeoForge'], ['quilt', 'Quilt']];
-  const PAGE_SIZE = 20; // results per search page; a shorter page means the end was reached
+  // Results per request; a shorter page means the end was reached.
+  const PAGE_SIZES = { scroll: 20, pages: 50 };
+  // Table orders offered in the sort box, with their natural direction.
+  const TABLE_SORTS = { lastUpdate: -1, name: 1, downloads: -1 };
   const LOAD_MORE_MARGIN = 200; // px from the bottom at which the next page loads
 
   const state = {
     data: {
       settings: {
         language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6,
-        startWithWindows: false,
+        startWithWindows: false, searchMode: 'scroll', tableSort: 'lastUpdate',
       },
       lists: [{ id: 'main', name: '' }],
       activeList: 'main',
@@ -35,7 +38,7 @@
     drafts: new Map(), // entry id -> unsaved note
     results: null, // null = nothing shown, array = hits, string = error code
     searchSeq: 0,
-    page: null, // paging of the current search: {params, offset, done, loading}
+    page: null, // paging of the current search: {params, mode, size, number, offset, done, loading}
     refreshing: false,
     statusTimer: null,
   };
@@ -93,6 +96,15 @@
     lastChecked: $('last-checked'),
     stats: $('stats'),
     markSeenBtn: $('mark-seen-btn'),
+    searchMode: $('search-mode'),
+    searchModeLabel: $('search-mode-label'),
+    pager: $('pager'),
+    prevPage: $('prev-page'),
+    pageLabel: $('page-label'),
+    nextPage: $('next-page'),
+    followAll: $('follow-all'),
+    tableSort: $('table-sort'),
+    removeStaleBtn: $('remove-stale-btn'),
     updateAllBtn: $('update-all-btn'),
     exportBtn: $('export-btn'),
     refreshBtn: $('refresh-btn'),
@@ -224,6 +236,10 @@
     el.importListBtn.textContent = t('action.importList');
     el.exportListBtn.textContent = t('action.exportList');
     el.markSeenBtn.textContent = t('action.markAllSeen');
+    el.searchModeLabel.textContent = t('settings.searchMode');
+    fillSelect(el.searchMode, [['scroll', t('searchMode.scroll')], ['pages', t('searchMode.pages')]], state.data.settings.searchMode || 'scroll');
+    el.prevPage.textContent = t('page.prev');
+    el.nextPage.textContent = t('page.next');
     el.exportBtn.textContent = t('action.export');
   }
 
@@ -272,6 +288,11 @@
       state.versionFilter,
     );
     el.versionSelect.setAttribute('aria-label', t('filter.version'));
+    fillSelect(el.tableSort, Object.keys(TABLE_SORTS).map((key) => [key, t(`order.${key}`)]), state.sort.key);
+    el.tableSort.setAttribute('aria-label', t('sort.label'));
+    const stale = staleEntries().length;
+    el.removeStaleBtn.hidden = stale === 0;
+    el.removeStaleBtn.textContent = t('action.removeStale', { count: stale });
   }
 
   function resultItem(r, tracked) {
@@ -293,10 +314,26 @@
     return li;
   }
 
+  // Page controls, shown only in the 50-per-page mode.
+  function renderPager() {
+    const page = state.page;
+    const shown = page !== null && page.mode === 'pages' && Array.isArray(state.results) && !el.resultsPanel.hidden;
+    el.pager.hidden = !shown;
+    if (!shown) return;
+    const tracked = trackedKeys();
+    const open = state.results.filter((r) => !tracked.has(`${r.source}:${r.projectId}`)).length;
+    el.pageLabel.textContent = t('page.label', { page: page.number + 1 });
+    el.prevPage.disabled = page.loading || page.number === 0;
+    el.nextPage.disabled = page.loading || page.done;
+    el.followAll.disabled = page.loading || open === 0;
+    el.followAll.textContent = t(page.adding ? 'search.followingAll' : 'search.followAll', { count: open });
+  }
+
   function renderResults() {
     const scrollTop = el.results.scrollTop; // adding an entry rebuilds the list; keep the position
     el.results.textContent = '';
     el.resultsMessage.hidden = true;
+    el.pager.hidden = true;
     if (state.results === null) {
       el.resultsPanel.hidden = true;
       return;
@@ -317,6 +354,7 @@
     const tracked = trackedKeys();
     for (const r of state.results) el.results.appendChild(resultItem(r, tracked));
     el.results.scrollTop = scrollTop;
+    renderPager();
   }
 
   function minecraftCell(release) {
@@ -453,6 +491,24 @@
     actTd.appendChild(rm);
     tr.appendChild(actTd);
     return tr;
+  }
+
+  // Shown entries whose newest release is more than a year old.
+  function staleEntries() {
+    const now = new Date();
+    return baseEntries().filter((entry) => isStale(entry, now));
+  }
+
+  async function onRemoveStale() {
+    const stale = staleEntries();
+    if (!stale.length) return;
+    const names = stale.slice(0, 8).map((e) => e.name).join(', ') + (stale.length > 8 ? ', …' : '');
+    if (!window.confirm(t('stale.confirm', { count: stale.length, names }))) return;
+    for (const { id } of stale) {
+      state.expanded.delete(id);
+      state.drafts.delete(id);
+    }
+    await runListAction(() => window.api.removeMany(stale.map((e) => e.id)));
   }
 
   // Entries of the active list that pass the type filter.
@@ -593,15 +649,25 @@
     if (!query && sort === 'relevance') return;
     const seq = ++state.searchSeq;
     const params = { query, kind: el.kindSelect.value, source: el.sourceSelect.value, sort };
+    const mode = state.data.settings.searchMode === 'pages' ? 'pages' : 'scroll';
     state.page = null;
+    await showPage(seq, params, mode, 0);
+  }
+
+  // Replace the results with page `number` of a search.
+  async function showPage(seq, params, mode, number) {
+    const size = PAGE_SIZES[mode];
     try {
-      const res = await window.api.search(params.query, params.kind, params.source, params.sort, 0);
+      const res = await window.api.search(params.query, params.kind, params.source, params.sort, number * size, size);
       if (seq !== state.searchSeq) return;
       if (res && Array.isArray(res.results)) {
         state.results = res.results;
-        state.page = { params, offset: res.results.length, done: res.results.length < PAGE_SIZE, loading: false };
+        state.page = {
+          params, mode, size, number, offset: number * size + res.results.length, done: res.results.length < size, loading: false,
+        };
       } else {
         state.results = res && res.error ? String(res.error) : [];
+        state.page = null;
       }
       renderResults();
       el.results.scrollTop = 0;
@@ -609,27 +675,59 @@
     } catch (err) {
       if (seq !== state.searchSeq) return;
       state.results = 'UNKNOWN';
+      state.page = null;
       renderResults();
+    }
+  }
+
+  function onTurnPage(step) {
+    const page = state.page;
+    if (!page || page.loading) return;
+    page.loading = true;
+    renderPager();
+    showPage(++state.searchSeq, page.params, page.mode, page.number + step);
+  }
+
+  async function onFollowAll() {
+    const page = state.page;
+    if (!page || page.loading || !Array.isArray(state.results)) return;
+    const tracked = trackedKeys();
+    const open = state.results.filter((r) => !tracked.has(`${r.source}:${r.projectId}`));
+    if (!open.length) return;
+    page.loading = true;
+    page.adding = true;
+    renderPager();
+    try {
+      const data = await window.api.addMany(open);
+      page.loading = false;
+      page.adding = false;
+      applyData(data);
+      showStatus(t('search.followedAll', { count: open.length }));
+    } catch (err) {
+      page.loading = false;
+      page.adding = false;
+      renderPager();
+      showFailure();
     }
   }
 
   // Infinite scroll: when the list is scrolled near its end, fetch and append the next page.
   async function loadMore() {
     const page = state.page;
-    if (!page || page.done || page.loading || !Array.isArray(state.results)) return;
+    if (!page || page.mode !== 'scroll' || page.done || page.loading || !Array.isArray(state.results)) return;
     page.loading = true;
     const seq = state.searchSeq;
     const loading = h('li', 'result loading', t('search.loadingMore'));
     el.results.appendChild(loading);
     try {
       const { query, kind, source, sort } = page.params;
-      const res = await window.api.search(query, kind, source, sort, page.offset);
+      const res = await window.api.search(query, kind, source, sort, page.offset, page.size);
       if (seq !== state.searchSeq) return;
       if (res && Array.isArray(res.results)) {
         const seen = new Set(state.results.map((r) => `${r.source}:${r.projectId}`));
         const fresh = res.results.filter((r) => !seen.has(`${r.source}:${r.projectId}`));
         page.offset += res.results.length;
-        page.done = res.results.length < PAGE_SIZE;
+        page.done = res.results.length < page.size;
         state.results = state.results.concat(fresh);
         const tracked = trackedKeys();
         for (const r of fresh) el.results.insertBefore(resultItem(r, tracked), loading);
@@ -877,6 +975,8 @@
         background: state.data.settings.background,
         checkHours: state.data.settings.checkHours,
         startWithWindows: state.data.settings.startWithWindows,
+        searchMode: state.data.settings.searchMode,
+        tableSort: state.data.settings.tableSort,
         ...overrides,
       }));
     } catch (err) {
@@ -895,6 +995,24 @@
     });
     el.refreshBtn.addEventListener('click', onRefresh);
     el.markSeenBtn.addEventListener('click', onMarkAllSeen);
+    el.searchMode.addEventListener('change', () => {
+      // The open results were paged the other way: close them.
+      state.searchSeq += 1;
+      state.results = null;
+      state.page = null;
+      saveSettings({ searchMode: el.searchMode.value });
+    });
+    el.prevPage.addEventListener('click', () => onTurnPage(-1));
+    el.nextPage.addEventListener('click', () => onTurnPage(1));
+    el.followAll.addEventListener('click', onFollowAll);
+    el.tableSort.addEventListener('change', () => {
+      const key = el.tableSort.value;
+      state.sort = { key, dir: TABLE_SORTS[key] };
+      renderHead();
+      renderTable();
+      saveSettings({ tableSort: key });
+    });
+    el.removeStaleBtn.addEventListener('click', onRemoveStale);
     el.updateAllBtn.addEventListener('click', onInstallAll);
     el.exportBtn.addEventListener('click', onExport);
     el.saveSettings.addEventListener('click', () => saveSettings());
@@ -964,7 +1082,10 @@
     if (window.api.onChanged) window.api.onChanged(() => runListAction(() => window.api.getState()));
     setInterval(tickTimes, 60000);
     try {
-      applyData(await window.api.getState());
+      const data = await window.api.getState();
+      const key = TABLE_SORTS[data.settings.tableSort] ? data.settings.tableSort : 'lastUpdate';
+      state.sort = { key, dir: TABLE_SORTS[key] };
+      applyData(data);
     } catch (err) {
       showFailure();
       return;

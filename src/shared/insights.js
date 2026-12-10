@@ -6,6 +6,7 @@ const RELEASE_VERSION = /^\d+\.\d+(\.\d+)?$/;
 const DAY_MS = 86400000;
 const CHANNEL_RANK = { release: 0, beta: 1, alpha: 2 };
 const SHORT_LIMIT = 36;
+const STALE_DAYS = 365;
 
 /**
  * Compare dotted Minecraft versions numerically ("1.9" < "1.21").
@@ -148,7 +149,18 @@ function channelCounts(releases) {
   return counts;
 }
 
-const insights = { supports, shortVersion, availableUpdate, compareVersions, releaseForVersion, collectVersions, averageGapDays, channelCounts };
+/**
+ * Whether the newest known release is more than a year old.
+ * @param {{latest: any}} entry
+ * @param {Date} now
+ * @returns {boolean}
+ */
+function isStale(entry, now) {
+  const published = Date.parse(entry.latest && entry.latest.publishedAt);
+  return !Number.isNaN(published) && now.getTime() - published > STALE_DAYS * DAY_MS;
+}
+
+const insights = { isStale, supports, shortVersion, availableUpdate, compareVersions, releaseForVersion, collectVersions, averageGapDays, channelCounts };
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = insights;

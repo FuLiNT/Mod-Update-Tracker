@@ -28,11 +28,12 @@ function unknownSource(source) {
  * @param {FetchFn} fetchFn
  * @param {'relevance'|'downloads'|'popular'|'updated'} [sort]
  * @param {number} [offset]
+ * @param {number} [limit] results per page
  * @returns {Promise<SearchResult[]>}
  */
-async function search(source, query, kind, settings, fetchFn, sort = 'relevance', offset = 0) {
-  if (source === 'modrinth') return modrinth.search(query, kind, fetchFn, sort, offset);
-  if (source === 'curseforge') return curseforge.search(query, kind, settings && settings.curseforgeApiKey, fetchFn, sort, offset);
+async function search(source, query, kind, settings, fetchFn, sort = 'relevance', offset = 0, limit = undefined) {
+  if (source === 'modrinth') return modrinth.search(query, kind, fetchFn, sort, offset, limit);
+  if (source === 'curseforge') return curseforge.search(query, kind, settings && settings.curseforgeApiKey, fetchFn, sort, offset, limit);
   return unknownSource(source);
 }
 

@@ -11,7 +11,8 @@ A small Windows desktop app (Electron) that shows when your tracked Minecraft mo
 - **Notes:** keep a short note on any entry.
 - **Open project page** (the arrow button on each row; only modrinth.com and curseforge.com links open) and **Export CSV** for the whole list.
 - **Settings:** language (English or Turkish), dark or light theme, and refresh-on-start (on by default).
-- **Search:** sort by best match, downloads, popularity or last update (leave the box empty to browse the top projects); results load more as you scroll.
+- **Search:** sort by best match, downloads, popularity or last update (leave the box empty to browse the top projects). In Settings choose endless scrolling or pages of 50; pages add a "Follow all" button.
+- **List upkeep:** order the list by last update, name or downloads, and remove entries with no update for over a year with one button.
 - **Import a mods folder:** pick your `mods` folder and the files Modrinth recognises (and, with an API key, CurseForge) are added, with an "Update available" mark when a newer build exists for the same Minecraft version and loader. A less stable channel than the installed one is never suggested.
 - **Install updates:** open such an entry and press "Download and install". The download is checked against its published SHA-1, and the old file stays in the folder as `name.jar.old`. Delete it, or rename it back to undo. "Update all" does this for every mod with an update, and "Restore previous" puts the old file back (one step).
 - **Prism Launcher:** on a modpack, "Add ... to Prism Launcher" sends the newest pack file to Prism (`prismlauncher.exe --import <link>`), which downloads it and creates the instance after you confirm. Prism is found in its usual install folders; otherwise you are asked to select `prismlauncher.exe` once. CurseForge packs only work when the author allows third-party downloads.
