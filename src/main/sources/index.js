@@ -58,8 +58,8 @@ async function getLatest(source, projectId, settings, fetchFn) {
  * @param {Settings} settings
  * @param {FetchFn} fetchFn
  */
-async function getInfo(source, projectId, settings, fetchFn) {
-  if (source === 'modrinth') return modrinth.getInfo(projectId, fetchFn);
+async function getInfo(source, projectId, settings, fetchFn, known) {
+  if (source === 'modrinth') return modrinth.getInfo(projectId, fetchFn, known);
   if (source === 'curseforge') return curseforge.getInfo(projectId, settings && settings.curseforgeApiKey, fetchFn);
   return unknownSource(source);
 }

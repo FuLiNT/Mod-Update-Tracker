@@ -1,6 +1,7 @@
 'use strict';
 
 const sources = require('./sources');
+const modrinth = require('./sources/modrinth');
 
 /**
  * @typedef {import('./sources').SearchResult} SearchResult
@@ -59,13 +60,19 @@ async function refreshAll(entries, settings, fetchFn, now, concurrency = 4) {
   const results = new Array(entries.length);
   let next = 0;
 
+  // One bulk request for Modrinth's counts halves the requests of a big list. If it
+  // fails, each entry asks for its own.
+  const ids = entries.filter((e) => e.source === 'modrinth').map((e) => e.projectId);
+  const known = ids.length > 1 ? await modrinth.getStats(ids, fetchFn).catch(() => new Map()) : new Map();
+
   async function worker() {
     while (next < entries.length) {
       const i = next;
       next += 1;
       const entry = entries[i];
       try {
-        const info = await sources.getInfo(entry.source, entry.projectId, settings, fetchFn);
+        const stats = entry.source === 'modrinth' ? known.get(entry.projectId) : undefined;
+        const info = await sources.getInfo(entry.source, entry.projectId, settings, fetchFn, stats);
         results[i] = {
           ...entry,
           latest: info.latest,

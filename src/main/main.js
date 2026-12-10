@@ -9,6 +9,7 @@ const { CHANNELS, CHANGED_EVENT } = require('./ipcChannels');
 const { createStore } = require('./store');
 const { createHandlers } = require('./handlers');
 const { createFetchWithTimeout } = require('./fetchWithTimeout');
+const { createRateLimitedFetch } = require('./rateLimit');
 const { hashJars } = require('./modsFolder');
 const { t } = require('../shared/i18n');
 
@@ -83,7 +84,8 @@ function start() {
   const store = createStore(path.join(app.getPath('userData'), 'tracker-data.json'), codec);
   const handlers = createHandlers({
     store,
-    fetchFn: createFetchWithTimeout(),
+    // Retries sit outside the timeout, so each attempt gets its own.
+    fetchFn: createRateLimitedFetch(createFetchWithTimeout()),
     downloadFetch: createFetchWithTimeout(globalThis.fetch, DOWNLOAD_TIMEOUT_MS),
     now: () => new Date(),
     openExternal: (url) => shell.openExternal(url),

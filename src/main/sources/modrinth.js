@@ -127,12 +127,13 @@ function trimHistory(releases) {
  * Stats are optional extras: if only the stats request fails, they are null.
  * @param {string} projectId
  * @param {FetchFn} fetchFn
+ * @param {{downloads: number, followers: number}} [known] stats already fetched in bulk
  * @returns {Promise<{latest: LatestRelease|null, history: LatestRelease[], stats: {downloads: number, followers: number}|null, url: string}>}
  */
-async function getInfo(projectId, fetchFn) {
+async function getInfo(projectId, fetchFn, known) {
   // Sequential on purpose: keeps the refresh worker pool's request limit honest.
   const releases = await fetchReleases(projectId, fetchFn);
-  const project = await getJson(`${BASE}/project/${encodeURIComponent(projectId)}`, fetchFn).catch(() => null);
+  const project = known || await getJson(`${BASE}/project/${encodeURIComponent(projectId)}`, fetchFn).catch(() => null);
   const downloads = project && project.downloads;
   const followers = project && project.followers;
   const stats =
@@ -178,6 +179,22 @@ async function getProjects(ids, fetchFn) {
     }
   }
   return out;
+}
+
+/**
+ * Download and follower counts of several projects, 100 per request.
+ * @param {string[]} ids
+ * @param {FetchFn} fetchFn
+ * @returns {Promise<Map<string, {downloads: number, followers: number}>>}
+ */
+async function getStats(ids, fetchFn) {
+  const stats = new Map();
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = encodeURIComponent(JSON.stringify(ids.slice(i, i + 100)));
+    const body = await getJson(`${BASE}/projects?ids=${chunk}`, fetchFn);
+    for (const p of Array.isArray(body) ? body : []) stats.set(p.id, { downloads: p.downloads, followers: p.followers });
+  }
+  return stats;
 }
 
 /**
@@ -243,4 +260,4 @@ async function getDownload(versionId, fetchFn) {
   return { url: file.url || null, fileName: file.filename || null, sha1: (file.hashes && file.hashes.sha1) || null };
 }
 
-module.exports = { search, getLatest, getInfo, getChangelog, getProjects, getContents, lookupHashes, getDownload };
+module.exports = { search, getLatest, getInfo, getChangelog, getProjects, getStats, getContents, lookupHashes, getDownload };
