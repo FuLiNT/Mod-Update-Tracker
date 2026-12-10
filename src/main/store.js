@@ -19,17 +19,21 @@ function defaultData() {
 function normalizeEntry(entry) {
   if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) return entry;
   // Fields of the removed video-tracking feature are dropped on load.
-  const { status, filmedAt, ...kept } = entry;
+  const { status, filmedAt, installed, ...kept } = entry;
+  const lists = Array.isArray(entry.lists) && entry.lists.length ? entry.lists : ['main'];
+  // Installs are per list. An old single install can only be placed when there is one
+  // list; otherwise its folder is a guess, and the user imports it again.
+  const installs = kept.installs || (installed && lists.length === 1 ? { [lists[0]]: installed } : {});
   return {
     stats: null,
     url: null,
     isNew: false,
     note: '',
-    installed: null,
     ...kept,
+    installs,
     history: Array.isArray(entry.history) ? entry.history : [],
     compat: Array.isArray(entry.compat) ? entry.compat : [],
-    lists: Array.isArray(entry.lists) && entry.lists.length ? entry.lists : ['main'],
+    lists,
   };
 }
 

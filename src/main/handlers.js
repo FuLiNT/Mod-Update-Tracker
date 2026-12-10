@@ -60,14 +60,23 @@ function createHandlers({
     return run;
   }
 
+  // What the renderer sees: `installed` is the active list's install of each entry.
+  const installOf = (entry, listId) => (entry.installs && entry.installs[listId]) || null;
+
   function sortedCopy(data) {
-    return { ...data, entries: tracker.sortEntries(data.entries) };
+    const entries = tracker.sortEntries(data.entries).map(({ installs, ...e }) => ({ ...e, installed: installOf({ installs }, data.activeList) }));
+    return { ...data, entries };
+  }
+
+  // An entry that leaves a list loses that list's install with it.
+  function leaveList(entry, listId) {
+    const { [listId]: gone, ...installs } = entry.installs || {};
+    return { ...entry, installs, lists: entry.lists.filter((l) => l !== listId) };
   }
 
   function finish(data) {
-    const sorted = sortedCopy(data);
-    store.save(sorted);
-    return sorted;
+    store.save({ ...data, entries: tracker.sortEntries(data.entries) });
+    return sortedCopy(data);
   }
 
   // Copy refresh output onto entries that still exist. A strictly newer release than the
@@ -152,7 +161,7 @@ function createHandlers({
       if (gone.size === 0) return sortedCopy(data);
       // Leaves the other lists alone; an entry in no list is dropped.
       const entries = data.entries
-        .map((e) => (gone.has(e.id) ? { ...e, lists: e.lists.filter((l) => l !== data.activeList) } : e))
+        .map((e) => (gone.has(e.id) ? leaveList(e, data.activeList) : e))
         .filter((e) => e.lists.length > 0);
       return finish({ ...data, entries });
     });
@@ -248,7 +257,7 @@ function createHandlers({
       const data = store.load();
       if (id === 'main' || !data.lists.some((l) => l.id === id)) return sortedCopy(data);
       const entries = data.entries
-        .map((e) => ({ ...e, lists: e.lists.filter((l) => l !== id) }))
+        .map((e) => leaveList(e, id))
         .filter((e) => e.lists.length > 0);
       const lists = data.lists.filter((l) => l.id !== id);
       return finish({ ...data, lists, entries, activeList: data.activeList === id ? 'main' : data.activeList });
@@ -273,12 +282,13 @@ function createHandlers({
       for (const { result, patch } of items) {
         const fresh = tracker.entryFromResult(result);
         const existing = byId.get(fresh.id);
+        const { installed, ...fields } = patch || {};
+        const installs = { ...(existing && existing.installs), ...(installed ? { [data.activeList]: installed } : {}) };
         if (existing) {
           const lists = existing.lists.includes(data.activeList) ? existing.lists : [...existing.lists, data.activeList];
-          const installed = patch && patch.installed ? patch.installed : existing.installed;
-          byId.set(fresh.id, { ...existing, lists, installed });
+          byId.set(fresh.id, { ...existing, lists, installs });
         } else {
-          byId.set(fresh.id, { ...fresh, ...patch, lists: [data.activeList] });
+          byId.set(fresh.id, { ...fresh, ...fields, installs, lists: [data.activeList] });
           added.push(fresh.id);
         }
       }
@@ -380,11 +390,12 @@ function createHandlers({
 
   // Download the newer build of an imported mod into its folder. Everything comes from
   // stored data; the renderer only names the entry.
-  async function installOne(entryId) {
+  // `listId` is fixed when the work starts: switching lists must not move the target folder.
+  async function installOne(entryId, listId) {
     const data = store.load();
     const entry = findEntry(data, entryId);
-    const installed = entry && entry.installed;
-    const release = installed && availableUpdate(entry);
+    const installed = entry && installOf(entry, listId);
+    const release = installed && availableUpdate({ ...entry, installed });
     if (!release || !release.id) return { error: 'NOT_FOUND' };
     if (!installed.dir || !installed.file) return { error: 'FILE_MISSING' };
     const download = await getDownload(entry, release, data.settings);
@@ -398,11 +409,16 @@ function createHandlers({
       loaders: installed.loaders, channel: installed.channel, file: installed.file,
     };
     const next = { versionName, publishedAt, gameVersions, loaders, channel, file, dir, backup, previous };
-    const saved = await withLock(async () => {
-      const fresh = store.load();
-      return finish({ ...fresh, entries: fresh.entries.map((e) => (e.id === entryId ? { ...e, installed: next } : e)) });
-    });
+    const saved = await saveInstall(entryId, listId, next);
     return { data: saved, file, backup };
+  }
+
+  function saveInstall(entryId, listId, installed) {
+    return withLock(async () => {
+      const data = store.load();
+      const entries = data.entries.map((e) => (e.id === entryId ? { ...e, installs: { ...e.installs, [listId]: installed } } : e));
+      return finish({ ...data, entries });
+    });
   }
 
   // Updates, restores and Prism launches share one queue: they touch files and run one at a time.
@@ -413,18 +429,23 @@ function createHandlers({
     return run;
   }
 
-  const installUpdate = (entryId) => queued(() => installOne(entryId));
+  const installUpdate = (entryId) => {
+    const listId = store.load().activeList;
+    return queued(() => installOne(entryId, listId));
+  };
 
   // Every installed mod with a newer build, one after another. A failure does not stop the rest.
   function installAll() {
+    const listId = store.load().activeList;
     return queued(async () => {
       const done = [];
       const failed = [];
       const data = store.load();
-      for (const entry of inActiveList(data)) {
-        if (!entry.installed || !availableUpdate(entry)) continue;
+      for (const entry of tracker.sortEntries(data.entries)) {
+        const installed = entry.lists.includes(listId) && installOf(entry, listId);
+        if (!installed || !availableUpdate({ ...entry, installed })) continue;
         try {
-          const res = await installOne(entry.id);
+          const res = await installOne(entry.id, listId);
           if (res.error) failed.push({ name: entry.name, error: res.error });
           else done.push(entry.name);
         } catch (err) {
@@ -437,17 +458,14 @@ function createHandlers({
 
   // Undo the last install of an entry: the old file comes back, the new one is kept as .old.
   function restoreUpdate(entryId) {
+    const listId = store.load().activeList;
     return queued(async () => {
       const entry = findEntry(store.load(), entryId);
-      const installed = entry && entry.installed;
+      const installed = entry && installOf(entry, listId);
       if (!installed || !installed.backup || !installed.previous) return { error: 'NOT_FOUND' };
       const { file } = await updater.restoreUpdate({ dir: installed.dir, file: installed.file, backup: installed.backup });
       const next = { ...installed.previous, file, dir: installed.dir };
-      const saved = await withLock(async () => {
-        const fresh = store.load();
-        return finish({ ...fresh, entries: fresh.entries.map((e) => (e.id === entryId ? { ...e, installed: next } : e)) });
-      });
-      return { data: saved, file };
+      return { data: await saveInstall(entryId, listId, next), file };
     });
   }
 

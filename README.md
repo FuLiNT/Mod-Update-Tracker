@@ -18,7 +18,7 @@ A small Windows desktop app (Electron) that shows when your tracked Minecraft mo
 - **Prism Launcher:** on a modpack, "Add ... to Prism Launcher" sends the newest pack file to Prism (`prismlauncher.exe --import <link>`), which downloads it and creates the instance after you confirm. Prism is found in its usual install folders; otherwise you are asked to select `prismlauncher.exe` once. CurseForge packs only work when the author allows third-party downloads.
 - **Version upgrade check:** choose a Minecraft version (and optionally a loader) to see how many entries are ready and which are still waiting.
 - **Changelogs, dependencies, modpack contents:** open an entry's details. Missing required dependencies are flagged and can be added from there. Modpack contents are available for Modrinth packs only.
-- **Several lists:** keep one list per server or profile. Export a list to a file and import it elsewhere (the API key is never included).
+- **Several lists:** keep one list per server or profile. Export a list to a file and import it elsewhere (the API key is never included). Each list remembers its own `mods` folder, so use one list per instance: import that instance's folder while its list is open.
 - **Compact, sortable table** with type and source under the name, shortened version names (hover for the full one) and a footer count of tracked, shown and per-channel entries.
 - **Background checks (off by default):** the app stays in the tray when closed, checks every 1 to 24 hours and shows a Windows notification for new updates.
 - **Start with Windows (off by default):** with background checks on, it starts hidden in the tray.

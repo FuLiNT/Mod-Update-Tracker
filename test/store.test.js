@@ -43,7 +43,7 @@ test('save then load round-trips', () => {
       settings: { language: 'tr', curseforgeApiKey: 'k', theme: 'light', autoRefresh: false, background: true, checkHours: 3, startWithWindows: true, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate' },
       lists: [{ id: 'main', name: '' }, { id: 'list-1', name: 'Server' }],
       activeList: 'list-1',
-      entries: [{ id: 'a', history: [], stats: null, url: null, isNew: true, note: 'n', installed: null, compat: [], lists: ['list-1'] }],
+      entries: [{ id: 'a', history: [], stats: null, url: null, isNew: true, note: 'n', installs: {}, compat: [], lists: ['list-1'] }],
       lastCheckedAt: '2026-01-01T00:00:00.000Z',
     };
     store.save(data);
@@ -82,7 +82,7 @@ test('missing nested fields are filled from defaults', () => {
       settings: { language: 'en', curseforgeApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate' },
       lists: [{ id: 'main', name: '' }],
       activeList: 'main',
-      entries: [{ id: 'x', history: [], stats: null, url: null, isNew: false, note: '', installed: null, compat: [], lists: ['main'] }],
+      entries: [{ id: 'x', history: [], stats: null, url: null, isNew: false, note: '', installs: {}, compat: [], lists: ['main'] }],
       lastCheckedAt: null,
     });
 
