@@ -266,4 +266,50 @@ async function getDownload(projectId, fileId, apiKey, fetchFn) {
   return { url: file.downloadUrl || null, fileName: file.fileName || null, sha1: sha1 ? sha1.value : null };
 }
 
-module.exports = { search, getLatest, getInfo, getChangelog, getProjects, matchFingerprints, getDownload };
+const MOD_CLASS = 6;
+const PACK_CLASS = 4471;
+const toCreator = (a) => ({ source: 'curseforge', creatorId: String(a.id), name: a.name, iconUrl: a.avatarUrl || null });
+
+/** The authors of a mod. */
+async function getAuthors(projectId, apiKey, fetchFn) {
+  const body = await getJson(`${BASE}/mods/${encodeURIComponent(projectId)}`, apiKey, fetchFn);
+  return ((body && body.data && body.data.authors) || []).map(toCreator);
+}
+
+/**
+ * Authors whose name contains the text. CurseForge has no search for people, so they are
+ * picked out of the mods its text search returns.
+ */
+async function findAuthors(name, apiKey, fetchFn) {
+  const text = String(name || '').trim().toLowerCase();
+  if (!text) return [];
+  const params = new URLSearchParams({ gameId: '432', searchFilter: text, sortField: '6', sortOrder: 'desc', pageSize: '50' });
+  const body = await getJson(`${BASE}/mods/search?${params}`, apiKey, fetchFn);
+  const found = new Map();
+  for (const mod of (body && body.data) || []) {
+    for (const author of mod.authors || []) {
+      if (String(author.name).toLowerCase().includes(text)) found.set(author.id, toCreator(author));
+    }
+  }
+  return Array.from(found.values()).slice(0, 10);
+}
+
+/** An author's mods and modpacks, most recently updated first. */
+async function getAuthorMods(authorId, apiKey, fetchFn, limit) {
+  const params = new URLSearchParams({ gameId: '432', authorId, sortField: '3', sortOrder: 'desc', pageSize: String(limit) });
+  const body = await getJson(`${BASE}/mods/search?${params}`, apiKey, fetchFn);
+  return ((body && body.data) || [])
+    .filter((m) => m.classId === MOD_CLASS || m.classId === PACK_CLASS)
+    .map((m) => ({
+      projectId: String(m.id),
+      name: m.name,
+      kind: m.classId === PACK_CLASS ? 'modpack' : 'mod',
+      iconUrl: (m.logo && m.logo.thumbnailUrl) || null,
+      url: (m.links && m.links.websiteUrl) || null,
+      updatedAt: m.dateReleased,
+      createdAt: m.dateCreated,
+      downloads: m.downloadCount,
+    }));
+}
+
+module.exports = { search, getLatest, getInfo, getChangelog, getProjects, matchFingerprints, getDownload, getAuthors, findAuthors, getAuthorMods };

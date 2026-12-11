@@ -26,8 +26,13 @@
       lists: [{ id: 'main', name: '' }],
       activeList: 'main',
       entries: [],
+      creators: [],
       lastCheckedAt: null,
     },
+    view: 'lists', // or 'creators'
+    found: null, // creator search: null, {loading}, {items} or {error}
+    foundSeq: 0,
+    openCreators: new Set(), // creators showing all their projects
     filter: 'all',
     versionFilter: '',
     loaderFilter: '',
@@ -54,6 +59,19 @@
     apiKeyLabel: $('api-key-label'),
     apiKey: $('api-key'),
     gameTabs: $('game-tabs'),
+    viewTabs: $('view-tabs'),
+    listsView: $('lists-view'),
+    creatorsView: $('creators-view'),
+    creatorForm: $('creator-form'),
+    creatorLabel: $('creator-label'),
+    creatorInput: $('creator-input'),
+    creatorSource: $('creator-source'),
+    creatorSearchBtn: $('creator-search-btn'),
+    creatorSeenBtn: $('creator-seen-btn'),
+    creatorFound: $('creator-found'),
+    creatorMessage: $('creator-message'),
+    creatorEmpty: $('creator-empty'),
+    creatorList: $('creator-list'),
     steamKeyLabel: $('steam-key-label'),
     steamKey: $('steam-key'),
     saveSteamKey: $('save-steam-key'),
@@ -337,6 +355,7 @@
     const summary = r.summary || '';
     const downloads = Number.isFinite(r.downloads) ? `${t('details.downloads', { count: formatCount(r.downloads) })} · ` : '';
     body.appendChild(h('div', 'result-summary', downloads + summary));
+    body.appendChild(globalThis.ModTrackerCreators.followBox(detailsUi, r.source, r.projectId));
     li.appendChild(body);
     li.appendChild(h('span', 'badge source', SOURCE_NAMES[r.source]));
     const isTracked = tracked.has(`${r.source}:${r.projectId}`);
@@ -430,7 +449,17 @@
     formatCount,
     errorText,
     trackedKeys,
-    rerender: () => renderTable(),
+    rerender: () => {
+      renderResults();
+      renderTable();
+      renderCreators();
+    },
+    icon,
+    game: () => game().id,
+    sourceName: (source) => SOURCE_NAMES[source],
+    open: (url) => window.api.openUrl(url).catch(showFailure),
+    follow: (creator) => onFollow(creator),
+    unfollow: (creator) => onUnfollow(creator),
     add: (project) => onAdd(project),
     addMany: (projects) => runListAction(() => window.api.addMany(projects)),
     saveNote: (id, note) => onSaveNote(id, note),
@@ -438,6 +467,80 @@
     restore: (entry) => onRestore(entry),
     prism: (entry) => onPrism(entry),
   };
+
+  // Projects of this game's creators that are new or updated and not yet seen.
+  const flaggedCount = (gameId) => state.data.creators
+    .filter((c) => !gameId || c.game === gameId)
+    .reduce((sum, c) => sum + c.projects.filter((p) => p.flag).length, 0);
+
+  function renderCreators() {
+    const creators = state.view === 'creators';
+    el.listsView.hidden = creators;
+    el.creatorsView.hidden = !creators;
+    const flagged = flaggedCount(game().id);
+    el.viewTabs.setAttribute('aria-label', t('view.label'));
+    for (const btn of el.viewTabs.querySelectorAll('.tab')) {
+      const active = btn.dataset.view === state.view;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+      const count = btn.dataset.view === 'creators' && flagged ? ` (${flagged})` : '';
+      btn.textContent = t(`view.${btn.dataset.view}`) + count;
+    }
+    if (!creators) return;
+    for (const option of el.creatorSource.options) {
+      option.hidden = !game().sources.includes(option.value);
+      option.disabled = option.hidden;
+    }
+    if (!game().sources.includes(el.creatorSource.value)) el.creatorSource.value = game().sources[0];
+    el.creatorSource.hidden = game().sources.length === 1;
+    el.creatorSource.setAttribute('aria-label', t('search.source'));
+    el.creatorLabel.textContent = t('creator.label');
+    el.creatorInput.placeholder = t(`creator.placeholder.${el.creatorSource.value}`);
+    el.creatorSearchBtn.textContent = t('search.button');
+    el.creatorSeenBtn.textContent = t('action.markAllSeen');
+    el.creatorSeenBtn.disabled = flaggedCount() === 0;
+    globalThis.ModTrackerCreators.view(detailsUi, {
+      found: el.creatorFound, message: el.creatorMessage, followed: el.creatorList, empty: el.creatorEmpty,
+    });
+  }
+
+  async function onCreatorSearch(event) {
+    event.preventDefault();
+    const query = el.creatorInput.value.trim();
+    if (!query) return;
+    const seq = ++state.foundSeq;
+    state.found = { loading: true };
+    renderCreators();
+    let result;
+    try {
+      result = await window.api.searchCreators(query, el.creatorSource.value);
+    } catch (err) {
+      result = { error: 'UNKNOWN' };
+    }
+    if (seq !== state.foundSeq) return;
+    state.found = result;
+    renderCreators();
+  }
+
+  async function onFollow(creator) {
+    try {
+      const res = await window.api.followCreator(creator);
+      if (res.error) {
+        showStatus(errorText(res.error));
+        detailsUi.rerender(); // gives the button back
+        return;
+      }
+      applyData(res.data);
+      showStatus(t('creator.followed', { name: creator.name }));
+    } catch (err) {
+      showFailure();
+    }
+  }
+
+  async function onUnfollow(creator) {
+    if (!window.confirm(t('creator.confirmUnfollow', { name: creator.name }))) return;
+    await runListAction(() => window.api.unfollowCreator(creator.id));
+  }
 
   function renderDetails(entry) {
     const tr = h('tr', 'details-row');
@@ -641,9 +744,12 @@
     el.refreshBtn.disabled = state.refreshing;
     el.refreshBtn.classList.toggle('busy', state.refreshing);
     el.refreshBtn.textContent = state.refreshing ? t('refresh.busy') : t('refresh.button');
-    el.markSeenBtn.disabled = !state.data.entries.some((e) => e.isNew);
+    el.markSeenBtn.disabled = !state.data.entries.some((e) => e.isNew) && flaggedCount() === 0;
     const updates = installableUpdates().length;
-    el.updateAllBtn.hidden = updates === 0;
+    const listsOpen = state.view === 'lists';
+    el.updateAllBtn.hidden = updates === 0 || !listsOpen;
+    el.exportBtn.hidden = !listsOpen;
+    el.stats.hidden = !listsOpen;
     el.updateAllBtn.disabled = state.installing !== null;
     el.updateAllBtn.textContent = state.installing === 'all' ? t('details.installing') : t('action.updateAll', { count: updates });
     el.exportBtn.disabled = listEntries().length === 0;
@@ -666,6 +772,7 @@
     renderStatic();
     renderResults();
     renderTable();
+    renderCreators();
     renderFooter();
   }
 
@@ -765,7 +872,8 @@
         page.done = res.results.length < page.size;
         state.results = state.results.concat(fresh);
         const tracked = trackedKeys();
-        for (const r of fresh) el.results.insertBefore(resultItem(r, tracked), loading);
+        // A re-render meanwhile may have taken the "loading" row away.
+        for (const r of fresh) el.results.insertBefore(resultItem(r, tracked), loading.isConnected ? loading : null);
       } else {
         page.done = true;
         showStatus(errorText(res && res.error ? String(res.error) : 'UNKNOWN'));
@@ -1031,6 +1139,9 @@
     state.expanded.clear();
     el.searchInput.value = '';
     el.newListForm.hidden = true;
+    el.creatorInput.value = '';
+    state.found = null;
+    state.foundSeq += 1;
     showStatus('');
     if (id !== 'minecraft' && state.sort.key === 'version') state.sort = { key: 'lastUpdate', dir: -1 };
     return runListAction(() => window.api.setGame(id));
@@ -1041,6 +1152,19 @@
       btn.addEventListener('click', () => onGame(btn.dataset.game));
     }
     el.saveSteamKey.addEventListener('click', () => saveSettings());
+    for (const btn of el.viewTabs.querySelectorAll('.tab')) {
+      btn.addEventListener('click', () => {
+        state.view = btn.dataset.view;
+        render();
+      });
+    }
+    el.creatorForm.addEventListener('submit', onCreatorSearch);
+    el.creatorSource.addEventListener('change', () => {
+      state.found = null;
+      state.foundSeq += 1;
+      renderCreators();
+    });
+    el.creatorSeenBtn.addEventListener('click', onMarkAllSeen);
     el.steamKey.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') saveSettings();
     });
@@ -1149,7 +1273,8 @@
       showFailure();
       return;
     }
-    if (state.data.settings.autoRefresh !== false && state.data.entries.length > 0) onRefresh();
+    const anything = state.data.entries.length > 0 || state.data.creators.length > 0;
+    if (state.data.settings.autoRefresh !== false && anything) onRefresh();
   }
 
   init();

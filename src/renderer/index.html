@@ -25,6 +25,11 @@
     <button type="button" class="tab" data-game="zomboid">Project Zomboid</button>
   </nav>
 
+  <nav class="tabs" id="view-tabs" role="group">
+    <button type="button" class="tab" data-view="lists"></button>
+    <button type="button" class="tab" data-view="creators"></button>
+  </nav>
+
   <section id="settings-panel" class="panel" hidden>
     <h2 id="settings-title"></h2>
     <label for="api-key" id="api-key-label"></label>
@@ -52,6 +57,27 @@
     </div>
   </section>
 
+  <div id="status" class="status" role="status" aria-live="polite"></div>
+
+  <div id="creators-view" class="view" hidden>
+    <form id="creator-form" class="toolbar">
+      <label class="sr-only" for="creator-input" id="creator-label"></label>
+      <input id="creator-input" type="search" autocomplete="off">
+      <select id="creator-source">
+        <option value="modrinth">Modrinth</option>
+        <option value="curseforge">CurseForge</option>
+        <option value="steam">Steam</option>
+      </select>
+      <button type="submit" id="creator-search-btn" class="primary"></button>
+      <button type="button" id="creator-seen-btn"></button>
+    </form>
+    <ul id="creator-found" class="results"></ul>
+    <p id="creator-message" class="help" hidden></p>
+    <p id="creator-empty" class="empty" hidden></p>
+    <div id="creator-list" class="view"></div>
+  </div>
+
+  <div id="lists-view" class="view">
   <form id="search-form" class="toolbar">
     <label class="sr-only" for="search-input" id="search-label"></label>
     <input id="search-input" type="search" autocomplete="off">
@@ -67,8 +93,6 @@
     <select id="sort-select" aria-label="Sort"></select>
     <button type="submit" id="search-btn" class="primary"></button>
   </form>
-
-  <div id="status" class="status" role="status" aria-live="polite"></div>
 
   <section id="results-panel" class="panel" hidden>
     <div class="results-head"><button type="button" id="close-results" class="small"></button></div>
@@ -121,6 +145,7 @@
       </table>
     </div>
   </main>
+  </div>
 
   <footer class="app-footer">
     <div class="footer-info">
@@ -141,6 +166,7 @@
   <script src="../shared/insights.js"></script>
   <script src="../shared/games.js"></script>
   <script src="details.js"></script>
+  <script src="creators.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

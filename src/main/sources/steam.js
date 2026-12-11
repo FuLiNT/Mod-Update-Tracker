@@ -174,4 +174,68 @@ async function search(query, kind, game, apiKey, fetchFn, sort = 'relevance', of
   return (Array.isArray(list) ? list : []).filter((d) => d && d.result === 1).map((d) => toResult(d, kind));
 }
 
-module.exports = { APPS, parseWorkshopId, getDetails, getInfo, getContents, lookup, search };
+// People: unlike item details, everything about them needs a key.
+function requireKey(apiKey) {
+  const key = String(apiKey || '').trim();
+  if (!key) throw makeError('NO_STEAM_KEY');
+  return key;
+}
+
+async function getProfile(steamId, apiKey, fetchFn) {
+  const params = new URLSearchParams({ key: requireKey(apiKey), steamids: steamId });
+  const body = await request(`${API}/ISteamUser/GetPlayerSummaries/v2/?${params}`, fetchFn);
+  const player = body && body.response && body.response.players && body.response.players[0];
+  if (!player) return [];
+  return [{ source: 'steam', creatorId: String(player.steamid), name: player.personaname, iconUrl: httpsOrNull(player.avatarmedium) }];
+}
+
+/** The account that published an item. */
+async function getCreator(itemId, apiKey, fetchFn) {
+  requireKey(apiKey);
+  const details = (await getDetails([itemId], fetchFn)).get(String(itemId));
+  if (!details || !details.creator) throw makeError('NOT_FOUND');
+  return getProfile(String(details.creator), apiKey, fetchFn);
+}
+
+/**
+ * A profile from its link, its 17-digit id or its custom address. Display names cannot be
+ * searched through the Steam API.
+ */
+async function findProfile(query, apiKey, fetchFn) {
+  const key = requireKey(apiKey);
+  const text = String(query || '').trim().replace(/\/+$/, '');
+  const id = text.match(/^(?:(?:https?:\/\/)?steamcommunity\.com\/profiles\/)?(\d{17})$/i);
+  if (id) return getProfile(id[1], apiKey, fetchFn);
+  const vanity = text.match(/^(?:(?:https?:\/\/)?steamcommunity\.com\/id\/)?([\w-]{2,64})$/i);
+  if (!vanity) return [];
+  const params = new URLSearchParams({ key, vanityurl: vanity[1] });
+  const body = await request(`${API}/ISteamUser/ResolveVanityURL/v1/?${params}`, fetchFn);
+  const found = body && body.response;
+  return found && found.success === 1 ? getProfile(String(found.steamid), apiKey, fetchFn) : [];
+}
+
+/** A user's mods and collections for one game. */
+async function getUserFiles(steamId, game, apiKey, fetchFn, limit) {
+  const key = requireKey(apiKey);
+  const files = [];
+  for (const [filetype, kind] of [['0', 'mod'], ['1', 'modpack']]) {
+    const params = new URLSearchParams({
+      key, steamid: steamId, appid: String(APPS[game]), filetype, page: '1', numperpage: String(limit), sortmethod: 'lastupdated',
+    });
+    const body = await request(`${API}/IPublishedFileService/GetUserFiles/v1/?${params}`, fetchFn);
+    const list = body && body.response && body.response.publishedfiledetails;
+    for (const d of Array.isArray(list) ? list : []) {
+      if (!d || d.result !== 1) continue;
+      const { projectId, name, iconUrl, downloads } = toResult(d, kind);
+      files.push({
+        projectId, name, kind, iconUrl, downloads, url: pageUrl(projectId), updatedAt: timeOf(d),
+        createdAt: new Date((Number(d.time_created) || 0) * 1000).toISOString(),
+      });
+    }
+  }
+  return files;
+}
+
+module.exports = {
+  APPS, parseWorkshopId, getDetails, getInfo, getContents, lookup, search, getCreator, findProfile, getUserFiles,
+};

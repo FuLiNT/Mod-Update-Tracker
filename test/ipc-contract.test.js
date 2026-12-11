@@ -11,9 +11,9 @@ const read = (name) => fs.readFileSync(path.join(__dirname, '..', 'src', 'main',
 test('channels are frozen and non-empty', () => {
   assert.ok(Object.isFrozen(CHANNELS));
   assert.deepEqual(Object.keys(CHANNELS).sort(), [
-    'addEntry', 'addMany', 'choosePrism', 'createList', 'deleteList', 'exportCsv', 'exportList', 'getChangelog', 'getContents',
+    'addEntry', 'addMany', 'choosePrism', 'createList', 'deleteList', 'exportCsv', 'exportList', 'findCreators', 'followCreator', 'getChangelog', 'getContents',
     'getDependencies', 'getState', 'importList', 'importMods', 'importWorkshop', 'installAll', 'installUpdate', 'markSeen', 'openUrl',
-    'prismImport', 'refreshAll', 'removeEntry', 'removeMany', 'restoreUpdate', 'saveSettings', 'search', 'setActiveList', 'setGame', 'updateEntry',
+    'prismImport', 'refreshAll', 'removeEntry', 'removeMany', 'restoreUpdate', 'saveSettings', 'search', 'searchCreators', 'setActiveList', 'setGame', 'unfollowCreator', 'updateEntry',
   ]);
 });
 

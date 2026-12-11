@@ -10,6 +10,7 @@ const steam = require('./sources/steam');
 const { GAMES, gameById, gameOfList } = require('../shared/games');
 const updater = require('./updater');
 const prismTools = require('./prism');
+const creators = require('./creators');
 const { availableUpdate } = require('../shared/insights');
 
 const SOURCES = new Set(['modrinth', 'curseforge', 'steam']);
@@ -25,6 +26,7 @@ const SEARCH_MODES = new Set(['scroll', 'pages']);
 const TABLE_SORTS = new Set(['lastUpdate', 'name', 'downloads']);
 const THEMES = new Set(['dark', 'light']);
 const NOTE_LIMIT = 1000;
+const CREATOR_ID = { modrinth: /^\w{1,64}$/, curseforge: /^\d{1,12}$/, steam: /^\d{17}$/ };
 const EXTERNAL_HOSTS = new Set(['modrinth.com', 'www.modrinth.com', 'curseforge.com', 'www.curseforge.com', 'steamcommunity.com']);
 
 /**
@@ -188,11 +190,14 @@ function createHandlers({
     const snapshot = await withLock(async () => store.load());
     const stamp = now();
     const refreshed = await tracker.refreshAll(snapshot.entries, snapshot.settings, fetchFn, stamp);
+    const looked = new Map((await creators.refresh(snapshot.creators, snapshot.settings, fetchFn, stamp)).map((c) => [c.id, c]));
     return withLock(async () => {
       const data = store.load();
       return finish({
         ...data,
         entries: mergeRefreshed(data.entries, refreshed),
+        // One unfollowed meanwhile stays gone.
+        creators: data.creators.map((c) => looked.get(c.id) || c),
         lastCheckedAt: stamp.toISOString(),
       });
     });
@@ -239,7 +244,10 @@ function createHandlers({
       const data = store.load();
       if (typeof id !== 'string') return sortedCopy(data);
       const entries = data.entries.map((e) => (id === 'all' || e.id === id ? { ...e, isNew: false } : e));
-      return finish({ ...data, entries });
+      const followed = id === 'all'
+        ? data.creators.map((c) => ({ ...c, projects: c.projects.map((p) => ({ ...p, flag: null })) }))
+        : data.creators;
+      return finish({ ...data, entries, creators: followed });
     });
   }
 
@@ -430,6 +438,61 @@ function createHandlers({
     });
   }
 
+  const gameHas = (data, source) => gameOfList(data, data.activeList).sources.includes(source);
+
+  // Mark the ones already followed in the current game.
+  function withFollowed(found, data) {
+    const game = gameOfList(data, data.activeList).id;
+    const have = new Set(data.creators.map((c) => c.id));
+    return { items: found.map((c) => ({ ...c, followed: have.has(`${game}:${c.source}:${c.creatorId}`) })) };
+  }
+
+  function findCreators(source, projectId) {
+    const data = store.load();
+    return guarded(async () => {
+      if (!gameHas(data, source) || typeof projectId !== 'string') return { error: 'UNKNOWN' };
+      return withFollowed(await creators.ofProject(source, projectId, data.settings, fetchFn), data);
+    });
+  }
+
+  function searchCreators(query, source) {
+    const data = store.load();
+    return guarded(async () => {
+      if (!gameHas(data, source)) return { error: 'UNKNOWN' };
+      return withFollowed(await creators.search(source, query, data.settings, fetchFn), data);
+    });
+  }
+
+  // Their projects are fetched at once, so the view is filled without a refresh.
+  function followCreator(creator) {
+    const data = store.load();
+    return guarded(async () => {
+      const input = creator && typeof creator === 'object' ? creator : {};
+      const { source, creatorId } = input;
+      const name = typeof input.name === 'string' ? input.name.trim().slice(0, 100) : '';
+      if (!gameHas(data, source) || !name || !CREATOR_ID[source].test(String(creatorId))) return { error: 'UNKNOWN' };
+      const game = gameOfList(data, data.activeList).id;
+      const id = `${game}:${source}:${creatorId}`;
+      if (data.creators.some((c) => c.id === id)) return { data: sortedCopy(data) };
+      const iconUrl = typeof input.iconUrl === 'string' && input.iconUrl.startsWith('https://') ? input.iconUrl : null;
+      const fresh = { id, game, source, creatorId: String(creatorId), name, iconUrl, projects: [], checkedAt: null, error: null };
+      const [looked] = await creators.refresh([fresh], data.settings, fetchFn, now());
+      if (looked.error) return { error: looked.error };
+      const saved = await withLock(async () => {
+        const latest = store.load();
+        return finish({ ...latest, creators: [...latest.creators.filter((c) => c.id !== id), looked] });
+      });
+      return { data: saved };
+    });
+  }
+
+  function unfollowCreator(id) {
+    return withLock(async () => {
+      const data = store.load();
+      return finish({ ...data, creators: data.creators.filter((c) => c.id !== id) });
+    });
+  }
+
   function findEntry(data, id) {
     return data.entries.find((e) => e.id === id) || null;
   }
@@ -596,7 +659,7 @@ function createHandlers({
   }
 
   return {
-    getState, setGame, importWorkshop, search, addEntry, addMany, removeEntry, removeMany, refreshAll, saveSettings, updateEntry, markSeen, openUrl, buildCsv,
+    getState, setGame, importWorkshop, findCreators, searchCreators, followCreator, unfollowCreator, search, addEntry, addMany, removeEntry, removeMany, refreshAll, saveSettings, updateEntry, markSeen, openUrl, buildCsv,
     createList, deleteList, setActiveList, exportList, importList, importMods, installUpdate, installAll, restoreUpdate, prismImport, setPrismPath,
     getChangelog, getDependencies, getContents,
   };

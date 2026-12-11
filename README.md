@@ -2,6 +2,15 @@
 
 A small Windows desktop app (Electron) that shows when your tracked Minecraft mods and modpacks were last updated. Search Modrinth and CurseForge, add the projects you care about, and see the latest release date, version, Minecraft version and release channel in one table sorted by most recent update. One button refreshes the whole list.
 
+## Following creators
+
+The **Creators** view of each game tab lists the people you follow and their projects, marked
+**New** or **Updated** after a refresh. Follow from "Follow creator" on a mod, or find them by name:
+
+- Modrinth: the exact username.
+- CurseForge: part of the author name (needs the CurseForge key).
+- Steam: a profile link or custom profile address (needs the Steam Web API key).
+
 ## Terraria and Project Zomboid
 
 The tabs under the title switch game. Each game has its own lists.

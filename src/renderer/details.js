@@ -167,6 +167,8 @@
       }
     }
 
+    box.appendChild(globalThis.ModTrackerCreators.followBox(ui, entry.source, entry.projectId));
+
     const form = h('div', 'note-form');
     const noteLabel = h('label', 'note-label', t('details.note'));
     const note = document.createElement('textarea');

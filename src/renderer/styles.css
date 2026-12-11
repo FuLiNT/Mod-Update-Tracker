@@ -131,6 +131,14 @@ button.busy { cursor: progress; }
 
 .tabs { display: flex; gap: 6px; }
 .game-tabs { flex-wrap: wrap; }
+.view { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.follow-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.creator { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.creator > button { align-self: flex-start; }
+.creator-head { display: flex; align-items: center; gap: 10px; }
+.creator-head .spacer { flex: 1; }
+.creator-projects { list-style: none; margin: 0; padding: 0; }
+.result.flagged { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .tab.active { background: var(--accent-dark); border-color: var(--accent); color: #fff; }
 
 .table-wrap { position: relative; overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }

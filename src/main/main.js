@@ -95,9 +95,15 @@ function start() {
   });
 
   async function backgroundCheck() {
-    const before = new Set((await handlers.getState()).entries.filter((e) => e.isNew).map((e) => e.id));
+    // Flagged creator projects count too, keyed by date so a further update notifies again.
+    const flagged = (state) => [
+      ...state.entries.filter((e) => e.isNew).map((e) => ({ key: e.id, name: e.name })),
+      ...state.creators.flatMap((c) => c.projects.filter((p) => p.flag)
+        .map((p) => ({ key: `${c.id}/${p.projectId}/${p.updatedAt}`, name: `${p.name} (${c.name})` }))),
+    ];
+    const before = new Set(flagged(await handlers.getState()).map((f) => f.key));
     const data = await handlers.refreshAll();
-    const fresh = data.entries.filter((e) => e.isNew && !before.has(e.id));
+    const fresh = flagged(data).filter((f) => !before.has(f.key));
     if (win) win.webContents.send(CHANGED_EVENT);
     if (fresh.length && tray) {
       const names = fresh.slice(0, 4).map((e) => e.name).join(', ');
@@ -215,6 +221,11 @@ function start() {
     if (!root) return { error: 'NO_STEAM' };
     return handlers.importWorkshop(workshopIds(APPS[gameOfList(data, data.activeList).id], libraryFolders(root)));
   });
+
+  ipcMain.handle(CHANNELS.findCreators, (_event, ...args) => handlers.findCreators(...args));
+  ipcMain.handle(CHANNELS.searchCreators, (_event, ...args) => handlers.searchCreators(...args));
+  ipcMain.handle(CHANNELS.followCreator, (_event, ...args) => handlers.followCreator(...args));
+  ipcMain.handle(CHANNELS.unfollowCreator, (_event, ...args) => handlers.unfollowCreator(...args));
 
   handlers.getState().then((data) => {
     applyBackground(data.settings);

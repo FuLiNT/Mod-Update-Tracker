@@ -260,4 +260,50 @@ async function getDownload(versionId, fetchFn) {
   return { url: file.url || null, fileName: file.filename || null, sha1: (file.hashes && file.hashes.sha1) || null };
 }
 
-module.exports = { search, getLatest, getInfo, getChangelog, getProjects, getStats, getContents, lookupHashes, getDownload };
+const toCreator = (u) => ({ source: 'modrinth', creatorId: u.id, name: u.username, iconUrl: u.avatar_url || null });
+
+/** The team members of a project. */
+async function getMembers(projectId, fetchFn) {
+  const body = await getJson(`${BASE}/project/${encodeURIComponent(projectId)}/members`, fetchFn);
+  return (Array.isArray(body) ? body : []).filter((m) => m && m.user).map((m) => toCreator(m.user));
+}
+
+/** The user with exactly this username (case does not matter), or none. */
+async function findUser(name, fetchFn) {
+  const username = String(name || '').trim();
+  if (!/^[\w.-]{1,64}$/.test(username)) return [];
+  try {
+    return [toCreator(await getJson(`${BASE}/user/${encodeURIComponent(username)}`, fetchFn))];
+  } catch (err) {
+    if (err.code === 'NOT_FOUND') return [];
+    throw err;
+  }
+}
+
+/**
+ * A user's mods and modpacks. A project's own "updated" date is not used: the date of its
+ * newest version only moves on a release.
+ */
+async function getUserProjects(userId, fetchFn, limit) {
+  const body = await getJson(`${BASE}/user/${encodeURIComponent(userId)}/projects`, fetchFn);
+  const newest = (p) => Array.isArray(p.versions) && p.versions[p.versions.length - 1];
+  const wanted = (Array.isArray(body) ? body : [])
+    .filter((p) => (p.project_type === 'mod' || p.project_type === 'modpack') && newest(p))
+    .sort((a, b) => String(b.updated).localeCompare(String(a.updated)))
+    .slice(0, limit);
+  if (!wanted.length) return [];
+  const versions = await getJson(`${BASE}/versions?ids=${encodeURIComponent(JSON.stringify(wanted.map(newest)))}`, fetchFn);
+  const dates = new Map((Array.isArray(versions) ? versions : []).map((v) => [v.id, v.date_published]));
+  return wanted.map((p) => ({
+    projectId: p.id,
+    name: p.title,
+    kind: p.project_type,
+    iconUrl: p.icon_url || null,
+    url: `https://modrinth.com/${p.project_type}/${p.slug || p.id}`,
+    updatedAt: dates.get(newest(p)) || p.updated,
+    createdAt: p.published,
+    downloads: p.downloads,
+  }));
+}
+
+module.exports = { search, getLatest, getInfo, getChangelog, getProjects, getStats, getContents, lookupHashes, getDownload, getMembers, findUser, getUserProjects };

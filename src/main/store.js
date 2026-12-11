@@ -17,6 +17,7 @@ function defaultData() {
     activeList: 'main',
     lastList: {},
     entries: [],
+    creators: [],
     lastCheckedAt: null,
   };
 }
@@ -65,6 +66,9 @@ function mergeWithDefaults(loaded) {
     activeList: lists.some((l) => l.id === loaded.activeList) ? loaded.activeList : 'main',
     lastList: loaded.lastList && typeof loaded.lastList === 'object' ? loaded.lastList : {},
     entries: Array.isArray(loaded.entries) ? loaded.entries.map(normalizeEntry) : defaults.entries,
+    creators: Array.isArray(loaded.creators)
+      ? loaded.creators.filter((c) => c && typeof c.id === 'string').map((c) => ({ ...c, projects: Array.isArray(c.projects) ? c.projects : [] }))
+      : [],
     lastCheckedAt: loaded.lastCheckedAt === undefined ? defaults.lastCheckedAt : loaded.lastCheckedAt,
   };
 }

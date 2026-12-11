@@ -26,6 +26,7 @@ test('load on missing file returns defaults', () => {
       lastList: {},
       activeList: 'main',
       entries: [],
+      creators: [],
       lastCheckedAt: null,
     });
   });
@@ -46,6 +47,7 @@ test('save then load round-trips', () => {
       lastList: { minecraft: 'list-1' },
       activeList: 'list-1',
       entries: [{ id: 'a', history: [], stats: null, url: null, isNew: true, note: 'n', installs: {}, compat: [], lists: ['list-1'] }],
+      creators: [],
       lastCheckedAt: '2026-01-01T00:00:00.000Z',
     };
     store.save(data);
@@ -86,6 +88,7 @@ test('missing nested fields are filled from defaults', () => {
       lastList: {},
       activeList: 'main',
       entries: [{ id: 'x', history: [], stats: null, url: null, isNew: false, note: '', installs: {}, compat: [], lists: ['main'] }],
+      creators: [],
       lastCheckedAt: null,
     });
 

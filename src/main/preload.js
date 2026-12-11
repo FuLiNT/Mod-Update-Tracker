@@ -33,5 +33,9 @@ contextBridge.exposeInMainWorld('api', {
   choosePrism: () => ipcRenderer.invoke('tracker:choosePrism'),
   setGame: (game) => ipcRenderer.invoke('tracker:setGame', game),
   importWorkshop: () => ipcRenderer.invoke('tracker:importWorkshop'),
+  findCreators: (source, projectId) => ipcRenderer.invoke('tracker:findCreators', source, projectId),
+  searchCreators: (query, source) => ipcRenderer.invoke('tracker:searchCreators', query, source),
+  followCreator: (creator) => ipcRenderer.invoke('tracker:followCreator', creator),
+  unfollowCreator: (id) => ipcRenderer.invoke('tracker:unfollowCreator', id),
   onChanged: (callback) => ipcRenderer.on('tracker:changed', () => callback()),
 });
