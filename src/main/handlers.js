@@ -27,12 +27,13 @@ const TABLE_SORTS = new Set(['lastUpdate', 'name', 'downloads']);
 const THEMES = new Set(['dark', 'light']);
 const LAYOUTS = new Set(['table', 'sidebar', 'cards']);
 // Appearance: switches, and settings with a fixed set of values.
-const LOOK_FLAGS = ['effects', 'ambient', 'glass', 'ageDots', 'charts', 'toasts', 'progress'];
+const LOOK_FLAGS = ['effects', 'ambient', 'glass', 'ageDots', 'charts', 'stagger', 'countUp', 'topButton', 'toasts', 'progress'];
 const LOOK_CHOICES = {
   layout: LAYOUTS,
   density: new Set(['comfortable', 'compact']),
   textSize: new Set(['small', 'normal', 'large']),
   corners: new Set(['sharp', 'normal', 'round']),
+  accent: new Set(['game', 'green', 'blue', 'purple', 'orange', 'pink', 'red']),
 };
 const BACKUP_FORMAT = 'mod-update-tracker/backup';
 const SOURCE_GAMES = new Set(['minecraft', 'terraria', 'zomboid']);
@@ -246,9 +247,11 @@ function createHandlers({
     return withLock(async () => {
       const data = store.load();
       if (typeof id !== 'string' || patch === null || typeof patch !== 'object') return sortedCopy(data);
-      if (typeof patch.note !== 'string') return sortedCopy(data);
-      const note = patch.note.slice(0, NOTE_LIMIT);
-      const entries = data.entries.map((e) => (e.id === id ? { ...e, note } : e));
+      const change = {};
+      if (typeof patch.note === 'string') change.note = patch.note.slice(0, NOTE_LIMIT);
+      if (typeof patch.pinned === 'boolean') change.pinned = patch.pinned;
+      if (Object.keys(change).length === 0) return sortedCopy(data);
+      const entries = data.entries.map((e) => (e.id === id ? { ...e, ...change } : e));
       return finish({ ...data, entries });
     });
   }
@@ -376,7 +379,7 @@ function createHandlers({
       format: BACKUP_FORMAT,
       version: 1,
       lists: lists.map(({ id, name, game }) => ({ id, name, game })),
-      entries: entries.map((e) => ({ source: e.source, projectId: e.projectId, name: e.name, kind: e.kind, note: e.note || '', lists: e.lists })),
+      entries: entries.map((e) => ({ source: e.source, projectId: e.projectId, name: e.name, kind: e.kind, note: e.note || '', pinned: e.pinned === true, lists: e.lists })),
       creators: creators.map(({ game, source, creatorId, name, iconUrl }) => ({ game, source, creatorId, name, iconUrl })),
       lastList,
     }, null, 2);
@@ -410,7 +413,7 @@ function createHandlers({
         const clean = sanitizeResult(raw);
         if (!clean || !Array.isArray(raw.lists)) continue;
         const entry = tracker.entryFromResult({ ...clean, name: clean.name.slice(0, 200), summary: '', iconUrl: null });
-        incoming.entries.push({ ...entry, note: text1(raw.note, 1000), lists: raw.lists.filter((l) => typeof l === 'string').slice(0, 50) });
+        incoming.entries.push({ ...entry, note: text1(raw.note, 1000), pinned: raw.pinned === true, lists: raw.lists.filter((l) => typeof l === 'string').slice(0, 50) });
       }
       for (const raw of Array.isArray(doc.creators) ? doc.creators.slice(0, 500) : []) {
         if (!raw || typeof raw !== 'object' || !SOURCE_GAMES.has(raw.game) || !CREATOR_ID[raw.source]) continue;

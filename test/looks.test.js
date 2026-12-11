@@ -102,3 +102,26 @@ test('backup: hostile content is rebuilt from a whitelist', async () => {
   assert.equal('installs' in out.entries[0], false);
   assert.equal('latest' in out.entries[0], false);
 });
+
+test('pinning is saved, kept in the backup and only a boolean counts', async () => {
+  const { store, handlers } = app();
+  seed(store, [], [{ id: 'modrinth:A', projectId: 'A', lists: ['main'] }]);
+  let data = await handlers.updateEntry('modrinth:A', { pinned: true });
+  assert.equal(data.entries[0].pinned, true);
+  data = await handlers.updateEntry('modrinth:A', { pinned: 'yes' });
+  assert.equal(data.entries[0].pinned, true);
+  assert.equal(data.entries[0].note, '');
+  const text = await handlers.exportBackup();
+  assert.equal(JSON.parse(text).entries[0].pinned, true);
+  const other = app();
+  await other.handlers.importBackup(text);
+  assert.equal(other.store.load().entries[0].pinned, true);
+});
+
+test('accent colour is limited to the known choices', async () => {
+  const { handlers } = app();
+  let data = await handlers.saveSettings({ language: 'en', curseforgeApiKey: '', accent: 'blue' });
+  assert.equal(data.settings.accent, 'blue');
+  data = await handlers.saveSettings({ language: 'en', curseforgeApiKey: '', accent: 'url(x)' });
+  assert.equal(data.settings.accent, 'blue');
+});

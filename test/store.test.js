@@ -21,7 +21,7 @@ test('load on missing file returns defaults', () => {
   withTempDir((dir) => {
     const store = createStore(path.join(dir, 'data.json'));
     assert.deepEqual(store.load(), {
-      settings: { language: 'en', curseforgeApiKey: '', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true, ambient: true, glass: true, ageDots: true, charts: true, toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal' },
+      settings: { language: 'en', curseforgeApiKey: '', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true, ambient: true, glass: true, ageDots: true, charts: true, stagger: true, countUp: true, topButton: true, accent: 'game', toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal' },
       lists: [{ id: 'main', name: '', game: 'minecraft' }, { id: 'terraria', name: '', game: 'terraria' }, { id: 'zomboid', name: '', game: 'zomboid' }],
       lastList: {},
       activeList: 'main',
@@ -42,7 +42,7 @@ test('save then load round-trips', () => {
   withTempDir((dir) => {
     const store = createStore(path.join(dir, 'data.json'));
     const data = {
-      settings: { language: 'tr', curseforgeApiKey: 'k', steamApiKey: 's', theme: 'light', autoRefresh: false, background: true, checkHours: 3, startWithWindows: true, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true, ambient: true, glass: true, ageDots: true, charts: true, toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal' },
+      settings: { language: 'tr', curseforgeApiKey: 'k', steamApiKey: 's', theme: 'light', autoRefresh: false, background: true, checkHours: 3, startWithWindows: true, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true, ambient: true, glass: true, ageDots: true, charts: true, stagger: true, countUp: true, topButton: true, accent: 'game', toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal' },
       lists: [{ id: 'main', name: '', game: 'minecraft' }, { id: 'terraria', name: '', game: 'terraria' }, { id: 'zomboid', name: '', game: 'zomboid' }, { id: 'list-1', name: 'Server', game: 'minecraft' }],
       lastList: { minecraft: 'list-1' },
       activeList: 'list-1',
@@ -83,7 +83,7 @@ test('missing nested fields are filled from defaults', () => {
     fs.writeFileSync(file, JSON.stringify({ entries: [{ id: 'x' }] }));
     const store = createStore(file);
     assert.deepEqual(store.load(), {
-      settings: { language: 'en', curseforgeApiKey: '', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true, ambient: true, glass: true, ageDots: true, charts: true, toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal' },
+      settings: { language: 'en', curseforgeApiKey: '', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true, ambient: true, glass: true, ageDots: true, charts: true, stagger: true, countUp: true, topButton: true, accent: 'game', toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal' },
       lists: [{ id: 'main', name: '', game: 'minecraft' }, { id: 'terraria', name: '', game: 'terraria' }, { id: 'zomboid', name: '', game: 'zomboid' }],
       lastList: {},
       activeList: 'main',
@@ -94,7 +94,7 @@ test('missing nested fields are filled from defaults', () => {
 
     fs.writeFileSync(file, JSON.stringify({ settings: { curseforgeApiKey: 'z' }, entries: 'bad' }));
     const loaded = store.load();
-    assert.deepEqual(loaded.settings, { language: 'en', curseforgeApiKey: 'z', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true, ambient: true, glass: true, ageDots: true, charts: true, toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal' });
+    assert.deepEqual(loaded.settings, { language: 'en', curseforgeApiKey: 'z', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true, ambient: true, glass: true, ageDots: true, charts: true, stagger: true, countUp: true, topButton: true, accent: 'game', toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal' });
     assert.deepEqual(loaded.entries, []);
   });
 });

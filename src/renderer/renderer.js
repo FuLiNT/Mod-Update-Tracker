@@ -22,7 +22,7 @@
       settings: {
         language: 'en', curseforgeApiKey: '', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6,
         startWithWindows: false, searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true, ambient: true, glass: true, ageDots: true, charts: true,
-        toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal',
+        stagger: true, countUp: true, topButton: true, accent: 'game', toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal',
       },
       lists: [{ id: 'main', name: '' }],
       activeList: 'main',
@@ -32,6 +32,7 @@
     },
     view: 'lists', // or 'creators'
     shownPlace: '', // game, list, view and layout last drawn
+    rowIndex: 0,
     nameFilter: '',
     maxDownloads: 0,
     enterTimer: null,
@@ -131,6 +132,7 @@
     backupBtn: $('backup-btn'),
     restoreBtn: $('restore-btn'),
     toasts: $('toasts'),
+    toTop: $('to-top'),
     nameFilter: $('name-filter'),
     summary: $('summary'),
     searchModeLabel: $('search-mode-label'),
@@ -194,13 +196,16 @@
     }
   }
 
+  const ACCENTS = ['game', 'green', 'blue', 'purple', 'orange', 'pink', 'red'];
+
   // Appearance settings: [name, choices] is a menu, [name] a switch. Texts are look.<name>.
   const LOOKS = [
     ['layout', ['table', 'sidebar', 'cards'], 'layout', 'table'],
     ['density', ['comfortable', 'compact'], 'density', 'comfortable'],
     ['textSize', ['small', 'normal', 'large'], 'text', 'normal'],
     ['corners', ['sharp', 'normal', 'round'], 'corners', 'normal'],
-    ['effects'], ['ambient'], ['glass'], ['ageDots'], ['charts'], ['toasts'], ['progress'],
+    ['accent', ACCENTS, 'accent', 'game'],
+    ['effects'], ['ambient'], ['glass'], ['ageDots'], ['charts'], ['stagger'], ['countUp'], ['topButton'], ['toasts'], ['progress'],
   ];
   const lookEls = {};
 
@@ -368,9 +373,12 @@
     root.density = looks.density || 'comfortable';
     root.text = looks.textSize || 'normal';
     root.corners = looks.corners || 'normal';
-    for (const flag of ['effects', 'ambient', 'glass', 'toasts', 'progress']) root[flag] = on(looks[flag]);
+    for (const flag of ['effects', 'ambient', 'glass', 'toasts', 'progress', 'stagger', 'topButton']) root[flag] = on(looks[flag]);
+    root.accent = ACCENTS.includes(looks.accent) ? looks.accent : 'game';
     root.game = game().id; // each game has its own accent colour
     renderLooks();
+    el.toTop.title = t('look.topButton');
+    el.toTop.setAttribute('aria-label', t('look.topButton'));
     el.backupBtn.textContent = t('backup.save');
     el.restoreBtn.textContent = t('backup.restore');
     el.nameFilter.placeholder = t('filter.name');
@@ -646,6 +654,7 @@
 
   function renderRow(entry, release, have) {
     const tr = document.createElement('tr');
+    tr.style.setProperty('--i', String(Math.min(state.rowIndex++, 24)));
     if (entry.isNew) tr.classList.add('is-new');
     const open = state.expanded.has(entry.id);
 
@@ -659,6 +668,19 @@
     toggle.addEventListener('click', () => onToggle(entry));
     wrap.appendChild(toggle);
     wrap.appendChild(icon(entry.iconUrl, entry.name));
+    const star = h('button', entry.pinned ? 'star pinned' : 'star', entry.pinned ? '★' : '☆');
+    star.type = 'button';
+    star.title = t(entry.pinned ? 'row.unpin' : 'row.pin');
+    star.setAttribute('aria-label', `${t(entry.pinned ? 'row.unpin' : 'row.pin')}: ${entry.name}`);
+    star.setAttribute('aria-pressed', String(Boolean(entry.pinned)));
+    star.addEventListener('click', async () => {
+      try {
+        applyData(await window.api.updateEntry(entry.id, { pinned: !entry.pinned }));
+      } catch (err) {
+        showFailure();
+      }
+    });
+    wrap.appendChild(star);
     // Type and source sit under the name instead of taking two columns.
     const title = h('div', 'entry-title');
     title.appendChild(h('span', 'entry-name', entry.name));
@@ -772,6 +794,7 @@
   // Rows without a value sort last in both directions.
   function compareRows(a, b) {
     const { key, dir } = state.sort;
+    if (Boolean(a.entry.pinned) !== Boolean(b.entry.pinned)) return a.entry.pinned ? -1 : 1;
     const x = sortValue(a, key);
     const y = sortValue(b, key);
     if (x === null || y === null) return (x === null) - (y === null);
@@ -820,8 +843,25 @@
       ['stale', 'summary.stale', entries.filter((e) => isStale(e, new Date())).length],
     ];
     for (const [kind, key, count] of chips) {
-      if (count) el.summary.appendChild(h('span', `chip ${kind}`.trim(), t(key, { count })));
+      if (!count) continue;
+      const chip = h('span', `chip ${kind}`.trim(), t(key, { count }));
+      if (state.data.settings.countUp !== false && state.counting) countUp(chip, key, count);
+      el.summary.appendChild(chip);
     }
+    state.counting = false;
+  }
+
+  // Counts from 0 to the number, only when a list is first shown.
+  function countUp(chip, key, count) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.effects === 'off') return;
+    const start = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - start) / 600);
+      if (!chip.isConnected) return;
+      chip.textContent = t(key, { count: Math.round(count * (1 - (1 - k) ** 3)) });
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
 
   // Entrance animation only when something else is opened, not on every redraw.
@@ -829,6 +869,7 @@
     const place = [state.data.activeList, state.view, state.data.settings.layout, state.filter].join('|');
     if (place === state.shownPlace) return;
     state.shownPlace = place;
+    state.counting = true;
     document.body.classList.add('entering');
     clearTimeout(state.enterTimer);
     state.enterTimer = setTimeout(() => document.body.classList.remove('entering'), 600);
@@ -836,8 +877,8 @@
 
   function renderTable() {
     const entries = listEntries();
-    renderSummary();
     animateOnArrival();
+    renderSummary();
     renderFilters();
     renderReadiness();
     el.rows.textContent = '';
@@ -845,6 +886,7 @@
     el.empty.hidden = entries.length > 0;
     el.tableWrap.hidden = entries.length === 0;
     const rows = visibleRows();
+    state.rowIndex = 0;
     state.maxDownloads = Math.max(0, ...rows.map((r) => (r.entry.stats && Number.isFinite(r.entry.stats.downloads) ? r.entry.stats.downloads : 0)));
     const have = trackedKeys();
     for (const { entry, release } of rows) {
@@ -1333,6 +1375,9 @@
     });
     el.removeStaleBtn.addEventListener('click', onRemoveStale);
     buildLooks();
+    el.toTop.textContent = '↑';
+    el.toTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+    window.addEventListener('scroll', () => { el.toTop.hidden = window.scrollY < 400; }, { passive: true });
     el.backupBtn.addEventListener('click', async () => {
       try {
         const res = await window.api.exportBackup();

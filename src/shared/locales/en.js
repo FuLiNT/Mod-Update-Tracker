@@ -223,6 +223,19 @@ const en = {
   'backup.restore': 'Restore a backup',
   'backup.restored': 'Merged {count} entries from the backup.',
   'details.timeline': 'The last {count} releases',
+  'look.accent': 'Accent colour',
+  'look.stagger': 'Rows appear one by one',
+  'look.countUp': 'Counting numbers',
+  'look.topButton': 'Back-to-top button',
+  'accent.game': 'By game',
+  'accent.green': 'Green',
+  'accent.blue': 'Blue',
+  'accent.purple': 'Purple',
+  'accent.orange': 'Orange',
+  'accent.pink': 'Pink',
+  'accent.red': 'Red',
+  'row.pin': 'Pin to the top',
+  'row.unpin': 'Unpin',
 };
 
 if (typeof module !== 'undefined' && module.exports) {

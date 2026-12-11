@@ -223,6 +223,19 @@ const tr = {
   'backup.restore': 'Yedeği geri yükle',
   'backup.restored': 'Yedekten {count} kayıt birleştirildi.',
   'details.timeline': 'Son {count} sürüm',
+  'look.accent': 'Vurgu rengi',
+  'look.stagger': 'Satırlar sırayla belirsin',
+  'look.countUp': 'Sayılar sayarak gelsin',
+  'look.topButton': 'Yukarı çık düğmesi',
+  'accent.game': 'Oyuna göre',
+  'accent.green': 'Yeşil',
+  'accent.blue': 'Mavi',
+  'accent.purple': 'Mor',
+  'accent.orange': 'Turuncu',
+  'accent.pink': 'Pembe',
+  'accent.red': 'Kırmızı',
+  'row.pin': 'Üste sabitle',
+  'row.unpin': 'Sabitlemeyi kaldır',
 };
 
 if (typeof module !== 'undefined' && module.exports) {

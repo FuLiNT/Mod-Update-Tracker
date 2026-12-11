@@ -466,3 +466,37 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 @keyframes grow { from { width: 0; } }
 @keyframes shimmer { to { background-position: -200% 0; } }
 @keyframes sweep { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+
+/* Accent colour; "game" keeps each game's own. */
+:root[data-accent="green"] { --accent: #4caf50; --accent-dark: #3b8a3f; }
+:root[data-accent="blue"] { --accent: #4a9eea; --accent-dark: #2f74bd; }
+:root[data-accent="purple"] { --accent: #9575e6; --accent-dark: #6747b8; }
+:root[data-accent="orange"] { --accent: #f09a3e; --accent-dark: #b86a1a; }
+:root[data-accent="pink"] { --accent: #e86fae; --accent-dark: #b73c7f; }
+:root[data-accent="red"] { --accent: #e0605a; --accent-dark: #a83832; }
+:root[data-theme="light"][data-accent="green"] { --accent: #2e8b34; --accent-dark: #2e8b34; }
+:root[data-theme="light"][data-accent="blue"] { --accent: #1f6fc2; --accent-dark: #1f6fc2; }
+:root[data-theme="light"][data-accent="purple"] { --accent: #6747b8; --accent-dark: #6747b8; }
+:root[data-theme="light"][data-accent="orange"] { --accent: #b3600f; --accent-dark: #b3600f; }
+:root[data-theme="light"][data-accent="pink"] { --accent: #b73c7f; --accent-dark: #b73c7f; }
+:root[data-theme="light"][data-accent="red"] { --accent: #a83832; --accent-dark: #a83832; }
+
+button.star { border: 0; background: transparent; padding: 0 4px; font-size: 16px; line-height: 1; color: var(--muted); }
+button.star.pinned { color: #f0c23e; }
+button.star:hover:not(:disabled) { color: #f0c23e; background: transparent; }
+
+#to-top {
+  position: fixed; left: 16px; bottom: 16px; z-index: 40;
+  width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 18px;
+  background: var(--accent-dark); border-color: var(--accent); color: #fff;
+}
+:root[data-top-button="off"] #to-top { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-effects="on"][data-stagger="on"] body.entering tbody tr:not(.details-row) { animation-delay: calc(var(--i, 0) * 45ms); animation-duration: 0.45s; }
+  :root[data-effects="on"] #to-top { animation: arrive 0.25s ease-out; }
+  :root[data-effects="on"] button.star { transition: transform 0.15s; }
+  :root[data-effects="on"] button.star:hover:not(:disabled) { transform: scale(1.25) rotate(12deg); }
+  :root[data-effects="on"] button.star.pinned { animation: pop 0.35s ease-out; }
+}
+@keyframes pop { 40% { transform: scale(1.5); } }
