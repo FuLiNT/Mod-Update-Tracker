@@ -245,6 +245,9 @@ const tr = {
   'activity.empty': 'Gösterilecek bir şey yok. Mod takip edip yenile.',
   'activity.quiet': 'Son {days} günde sürüm yok.',
   'activity.more': '{count} tane daha gösterilmiyor.',
+  'theme.amoled': 'Siyah',
+  'theme.midnight': 'Gece mavisi',
+  'theme.sepia': 'Sepya',
 };
 
 if (typeof module !== 'undefined' && module.exports) {

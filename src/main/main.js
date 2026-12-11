@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell, Tray,
+  app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, screen, shell, Tray,
 } = require('electron');
 const { CHANNELS, CHANGED_EVENT } = require('./ipcChannels');
 const { createStore } = require('./store');
@@ -15,6 +15,7 @@ const { steamRoot, libraryFolders, workshopIds } = require('./steamLocal');
 const { APPS } = require('./sources/steam');
 const { gameOfList } = require('../shared/games');
 const { t } = require('../shared/i18n');
+const { loadWindowState, saveWindowState } = require('./windowState');
 
 const ICON = path.join(__dirname, '..', 'assets', 'icon.png');
 const MAX_LIST_BYTES = 5 * 1024 * 1024;
@@ -30,10 +31,13 @@ let quitting = false;
 let background = false;
 
 function createWindow(show = true) {
+  const stateFile = path.join(app.getPath('userData'), 'window.json');
+  const saved = loadWindowState(stateFile, screen.getAllDisplays().map((d) => d.workArea));
   win = new BrowserWindow({
     show,
-    width: 1100,
-    height: 700,
+    width: saved ? saved.width : 1100,
+    height: saved ? saved.height : 700,
+    ...(saved && saved.x !== undefined ? { x: saved.x, y: saved.y } : {}),
     title: 'Mod Update Tracker',
     autoHideMenuBar: true,
     icon: ICON,
@@ -44,6 +48,18 @@ function createWindow(show = true) {
       preload: path.join(__dirname, 'preload.js'),
     },
   });
+  if (saved && saved.maximized) win.maximize();
+  let saveTimer = null;
+  const remember = () => {
+    if (!win || win.isMinimized()) return;
+    const { x, y, width, height } = win.getNormalBounds();
+    saveWindowState(stateFile, { x, y, width, height, maximized: win.isMaximized() });
+  };
+  const rememberSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(remember, 500); };
+  win.on('resize', rememberSoon);
+  win.on('move', rememberSoon);
+  win.on('maximize', rememberSoon);
+  win.on('unmaximize', rememberSoon);
   // Keep the renderer on the local page.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event) => event.preventDefault());

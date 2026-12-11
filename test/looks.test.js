@@ -125,3 +125,11 @@ test('accent colour is limited to the known choices', async () => {
   data = await handlers.saveSettings({ language: 'en', curseforgeApiKey: '', accent: 'url(x)' });
   assert.equal(data.settings.accent, 'blue');
 });
+
+test('themes are limited to the known ones', async () => {
+  const { handlers } = app();
+  let data = await handlers.saveSettings({ language: 'en', curseforgeApiKey: '', theme: 'sepia' });
+  assert.equal(data.settings.theme, 'sepia');
+  data = await handlers.saveSettings({ language: 'en', curseforgeApiKey: '', theme: 'neon' });
+  assert.equal(data.settings.theme, 'sepia');
+});

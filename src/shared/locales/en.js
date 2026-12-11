@@ -245,6 +245,9 @@ const en = {
   'activity.empty': 'Nothing to show yet. Track some mods and refresh.',
   'activity.quiet': 'No releases in the last {days} days.',
   'activity.more': '{count} more not shown.',
+  'theme.amoled': 'Black',
+  'theme.midnight': 'Midnight',
+  'theme.sepia': 'Sepia',
 };
 
 if (typeof module !== 'undefined' && module.exports) {

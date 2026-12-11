@@ -209,6 +209,7 @@
     ['effects'], ['ambient'], ['glass'], ['ageDots'], ['charts'], ['stagger'], ['countUp'], ['topButton'], ['toasts'], ['progress'],
   ];
   const lookEls = {};
+  const THEMES = ['dark', 'light', 'amoled', 'midnight', 'sepia'];
 
   function buildLooks() {
     for (const [key, choices] of LOOKS) {
@@ -293,7 +294,10 @@
 
   function renderStatic() {
     document.documentElement.lang = lang();
-    document.documentElement.dataset.theme = state.data.settings.theme === 'light' ? 'light' : 'dark';
+    const palette = THEMES.includes(state.data.settings.theme) ? state.data.settings.theme : 'dark';
+    document.documentElement.dataset.palette = palette;
+    // Light and dark are the base; the others only change colours on top of one of them.
+    document.documentElement.dataset.theme = palette === 'light' || palette === 'sepia' ? 'light' : 'dark';
     document.title = t('app.title');
     el.title.textContent = t('app.title');
     el.settingsBtn.textContent = t('settings.title');
@@ -318,7 +322,7 @@
     el.settingsHelp.textContent = t('settings.curseforgeHelp');
     el.saveSettings.textContent = t('settings.save');
     el.themeLabel.textContent = t('settings.theme');
-    fillSelect(el.themeSelect, [['dark', t('theme.dark')], ['light', t('theme.light')]], state.data.settings.theme === 'light' ? 'light' : 'dark');
+    fillSelect(el.themeSelect, THEMES.map((key) => [key, t(`theme.${key}`)]), THEMES.includes(state.data.settings.theme) ? state.data.settings.theme : 'dark');
     el.autoRefreshLabel.textContent = t('settings.autoRefresh');
     el.autoRefresh.checked = state.data.settings.autoRefresh !== false;
     el.searchLabel.textContent = t('search.label');

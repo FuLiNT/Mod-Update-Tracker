@@ -11,6 +11,8 @@ Star a mod to pin it to the top of its list.
 
 The Activity tab shows the releases of the open list day by day and how many came out each week.
 
+Themes: dark, light, black, midnight and sepia. The window remembers its size and place.
+
 ## Following creators
 
 The **Creators** view of each game tab lists the people you follow and their projects, marked
