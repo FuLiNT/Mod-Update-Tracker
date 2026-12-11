@@ -25,6 +25,7 @@ const MAX_ADD = 50;
 const SEARCH_MODES = new Set(['scroll', 'pages']);
 const TABLE_SORTS = new Set(['lastUpdate', 'name', 'downloads']);
 const THEMES = new Set(['dark', 'light']);
+const LAYOUTS = new Set(['table', 'sidebar', 'cards']);
 const NOTE_LIMIT = 1000;
 const CREATOR_ID = { modrinth: /^\w{1,64}$/, curseforge: /^\d{1,12}$/, steam: /^\d{17}$/ };
 const EXTERNAL_HOSTS = new Set(['modrinth.com', 'www.modrinth.com', 'curseforge.com', 'www.curseforge.com', 'steamcommunity.com']);
@@ -217,10 +218,12 @@ function createHandlers({
       const startWithWindows = typeof input.startWithWindows === 'boolean' ? input.startWithWindows : data.settings.startWithWindows;
       const searchMode = SEARCH_MODES.has(input.searchMode) ? input.searchMode : data.settings.searchMode;
       const tableSort = TABLE_SORTS.has(input.tableSort) ? input.tableSort : data.settings.tableSort;
+      const layout = LAYOUTS.has(input.layout) ? input.layout : data.settings.layout;
+      const effects = typeof input.effects === 'boolean' ? input.effects : data.settings.effects;
       return finish({
         ...data,
         settings: {
-          searchMode, tableSort, language, curseforgeApiKey, steamApiKey, theme, autoRefresh, background, checkHours, startWithWindows, prismPath: data.settings.prismPath,
+          searchMode, tableSort, layout, effects, language, curseforgeApiKey, steamApiKey, theme, autoRefresh, background, checkHours, startWithWindows, prismPath: data.settings.prismPath,
         },
       });
     });

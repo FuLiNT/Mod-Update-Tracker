@@ -78,7 +78,7 @@ button.primary { background: var(--accent-dark); border-color: var(--accent); co
 button.primary:hover:not(:disabled) { background: var(--accent); }
 button.busy { cursor: progress; }
 
-:focus-visible { outline: 2px solid #8ad28d; outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .lang-switch { display: flex; }
 .lang-btn { border-radius: 0; }
@@ -181,7 +181,6 @@ button.remove:hover:not(:disabled) { border-color: var(--danger); color: var(--d
 :root[data-theme="light"] .badge.channel-release { color: #1f6b25; }
 :root[data-theme="light"] .badge.channel-beta { color: #7a5a0c; }
 :root[data-theme="light"] .badge.channel-alpha { color: #9a2a2a; }
-:root[data-theme="light"] :focus-visible { outline-color: #2e8b34; }
 
 .settings-grid { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
 .settings-grid label { display: inline; margin: 0; }
@@ -248,3 +247,125 @@ pre.changelog {
 }
 .contents { margin: 0; max-height: 160px; overflow: auto; }
 .pager { justify-content: center; margin-top: 8px; }
+
+/* Each game's colour; Minecraft keeps the default green. */
+:root[data-game="terraria"] { --accent: #9575e6; --accent-dark: #6747b8; }
+:root[data-game="zomboid"] { --accent: #e0605a; --accent-dark: #a83832; }
+:root[data-theme="light"][data-game="terraria"] { --accent: #6747b8; --accent-dark: #6747b8; }
+:root[data-theme="light"][data-game="zomboid"] { --accent: #a83832; --accent-dark: #a83832; }
+
+/* Wrappers only matter in the side menu layout. */
+#side, #content { display: contents; }
+
+.app-header {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+}
+
+.summary { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { border: 1px solid var(--border); border-radius: 20px; padding: 2px 12px; background: var(--panel); }
+.chip.new { border-color: var(--accent); color: var(--accent); }
+.chip.stale { border-color: var(--warn); color: var(--warn); }
+tr.is-new td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+
+/* Side menu; a window too narrow for it keeps the menu on top. */
+@media (min-width: 721px) {
+  :root[data-layout="sidebar"] body { flex-direction: row; align-items: flex-start; gap: 16px; }
+  :root[data-layout="sidebar"] #side {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 190px;
+    flex: none;
+    position: sticky;
+    top: 16px;
+  }
+  :root[data-layout="sidebar"] #content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex: 1;
+    min-width: 0;
+    min-height: calc(100vh - 32px);
+  }
+  :root[data-layout="sidebar"] .app-header,
+  :root[data-layout="sidebar"] .header-actions { flex-direction: column; align-items: stretch; }
+  :root[data-layout="sidebar"] h1 { font-size: 16px; }
+  :root[data-layout="sidebar"] .lang-btn { flex: 1; }
+  :root[data-layout="sidebar"] #side .tabs { flex-direction: column; }
+  :root[data-layout="sidebar"] #side .tab { text-align: left; }
+}
+
+/* Cards: the same table, each row drawn as a card. */
+:root[data-layout="cards"] .table-wrap { border: 0; background: transparent; overflow: visible; }
+:root[data-layout="cards"] table { display: block; min-width: 0; }
+:root[data-layout="cards"] thead { display: none; }
+:root[data-layout="cards"] tbody {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-auto-flow: row dense;
+  gap: 10px;
+}
+:root[data-layout="cards"] tbody tr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  gap: 4px 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+}
+:root[data-layout="cards"] td { display: block; border: 0; padding: 0; min-width: 0; width: auto; background: transparent; }
+:root[data-layout="cards"] td:empty { display: none; }
+:root[data-layout="cards"] td.name-cell { flex: 1 1 100%; margin-bottom: 4px; }
+:root[data-layout="cards"] .name-cell .icon { width: 44px; height: 44px; }
+:root[data-layout="cards"] .name-wrap { flex-wrap: wrap; row-gap: 6px; }
+:root[data-layout="cards"] .entry-title { flex: 1; min-width: 0; }
+:root[data-layout="cards"] td.version { flex: 1 1 100%; }
+:root[data-layout="cards"] td.num:not(:empty)::before { content: "\2193 "; color: var(--muted); }
+:root[data-layout="cards"] td.actions { margin-left: auto; }
+:root[data-layout="cards"] tr.is-new { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+:root[data-layout="cards"] tr.is-new td:first-child { box-shadow: none; }
+:root[data-layout="cards"] tr.details-row { grid-column: 1 / -1; background: var(--panel-2); }
+:root[data-layout="cards"] tr.details-row td { flex: 1 1 100%; }
+:root[data-layout="cards"] .creator-projects {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
+}
+:root[data-layout="cards"] .creator-projects .result { flex-wrap: wrap; border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+
+/* Effects, switchable in Settings and off for those who ask the system for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-effects="on"] button,
+  :root[data-effects="on"] .app-header { transition: background-color 0.2s, border-color 0.2s, color 0.2s, transform 0.12s, box-shadow 0.2s; }
+  :root[data-effects="on"] button:hover:not(:disabled) { transform: translateY(-1px); }
+  :root[data-effects="on"] button:active:not(:disabled) { transform: translateY(0) scale(0.97); }
+  :root[data-effects="on"] .tab.active,
+  :root[data-effects="on"] button.primary { box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 35%, transparent); }
+  :root[data-effects="on"] tbody tr,
+  :root[data-effects="on"] .result { transition: background-color 0.2s, transform 0.15s, box-shadow 0.2s; }
+  :root[data-effects="on"][data-layout="cards"] tbody tr:not(.details-row):hover {
+    transform: translateY(-3px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+  }
+  :root[data-effects="on"] body.entering tbody tr,
+  :root[data-effects="on"] body.entering .creator,
+  :root[data-effects="on"] body.entering .chip { animation: arrive 0.35s ease-out backwards; }
+  :root[data-effects="on"] body.entering tbody tr:nth-child(2) { animation-delay: 0.04s; }
+  :root[data-effects="on"] body.entering tbody tr:nth-child(3) { animation-delay: 0.08s; }
+  :root[data-effects="on"] body.entering tbody tr:nth-child(4) { animation-delay: 0.12s; }
+  :root[data-effects="on"] body.entering tbody tr:nth-child(n+5) { animation-delay: 0.16s; }
+  :root[data-effects="on"] .badge.new { animation: glow 1.8s ease-in-out infinite; }
+  :root[data-effects="on"] #settings-panel,
+  :root[data-effects="on"] #results-panel { animation: arrive 0.25s ease-out; }
+}
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(8px); }
+}
+@keyframes glow {
+  50% { box-shadow: 0 0 8px var(--accent); }
+}

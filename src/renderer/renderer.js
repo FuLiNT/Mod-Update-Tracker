@@ -21,7 +21,7 @@
     data: {
       settings: {
         language: 'en', curseforgeApiKey: '', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6,
-        startWithWindows: false, searchMode: 'scroll', tableSort: 'lastUpdate',
+        startWithWindows: false, searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true,
       },
       lists: [{ id: 'main', name: '' }],
       activeList: 'main',
@@ -30,6 +30,8 @@
       lastCheckedAt: null,
     },
     view: 'lists', // or 'creators'
+    shownPlace: '', // game, list, view and layout last drawn
+    enterTimer: null,
     found: null, // creator search: null, {loading}, {items} or {error}
     foundSeq: 0,
     openCreators: new Set(), // creators showing all their projects
@@ -121,6 +123,11 @@
     stats: $('stats'),
     markSeenBtn: $('mark-seen-btn'),
     searchMode: $('search-mode'),
+    layoutSelect: $('layout-select'),
+    layoutLabel: $('layout-label'),
+    effects: $('effects'),
+    effectsLabel: $('effects-label'),
+    summary: $('summary'),
     searchModeLabel: $('search-mode-label'),
     pager: $('pager'),
     prevPage: $('prev-page'),
@@ -287,6 +294,15 @@
     el.importListBtn.textContent = t('action.importList');
     el.exportListBtn.textContent = t('action.exportList');
     el.markSeenBtn.textContent = t('action.markAllSeen');
+    const { layout, effects } = state.data.settings;
+    const root = document.documentElement.dataset;
+    root.layout = layout || 'table';
+    root.effects = effects === false ? 'off' : 'on';
+    root.game = game().id; // each game has its own accent colour
+    el.layoutLabel.textContent = t('settings.layout');
+    fillSelect(el.layoutSelect, ['table', 'sidebar', 'cards'].map((key) => [key, t(`layout.${key}`)]), root.layout);
+    el.effectsLabel.textContent = t('settings.effects');
+    el.effects.checked = effects !== false;
     el.searchModeLabel.textContent = t('settings.searchMode');
     fillSelect(el.searchMode, [['scroll', t('searchMode.scroll')], ['pages', t('searchMode.pages')]], state.data.settings.searchMode || 'scroll');
     el.prevPage.textContent = t('page.prev');
@@ -706,8 +722,35 @@
     el.readiness.classList.toggle('all-ready', waiting.length === 0);
   }
 
+  // Counts of the open list at a glance.
+  function renderSummary() {
+    const entries = listEntries();
+    el.summary.hidden = entries.length === 0;
+    el.summary.textContent = '';
+    const chips = [
+      ['', 'stats.tracked', entries.length],
+      ['new', 'summary.new', entries.filter((e) => e.isNew).length],
+      ['stale', 'summary.stale', entries.filter((e) => isStale(e, new Date())).length],
+    ];
+    for (const [kind, key, count] of chips) {
+      if (count) el.summary.appendChild(h('span', `chip ${kind}`.trim(), t(key, { count })));
+    }
+  }
+
+  // Entrance animation only when something else is opened, not on every redraw.
+  function animateOnArrival() {
+    const place = [state.data.activeList, state.view, state.data.settings.layout, state.filter].join('|');
+    if (place === state.shownPlace) return;
+    state.shownPlace = place;
+    document.body.classList.add('entering');
+    clearTimeout(state.enterTimer);
+    state.enterTimer = setTimeout(() => document.body.classList.remove('entering'), 600);
+  }
+
   function renderTable() {
     const entries = listEntries();
+    renderSummary();
+    animateOnArrival();
     renderFilters();
     renderReadiness();
     el.rows.textContent = '';
@@ -774,6 +817,7 @@
     renderTable();
     renderCreators();
     renderFooter();
+    animateOnArrival();
   }
 
   function applyData(data) {
@@ -1121,6 +1165,8 @@
         startWithWindows: state.data.settings.startWithWindows,
         searchMode: state.data.settings.searchMode,
         tableSort: state.data.settings.tableSort,
+        layout: state.data.settings.layout,
+        effects: state.data.settings.effects,
         ...overrides,
       }));
     } catch (err) {
@@ -1196,6 +1242,8 @@
       saveSettings({ tableSort: key });
     });
     el.removeStaleBtn.addEventListener('click', onRemoveStale);
+    el.layoutSelect.addEventListener('change', () => saveSettings({ layout: el.layoutSelect.value }));
+    el.effects.addEventListener('change', () => saveSettings({ effects: el.effects.checked }));
     el.updateAllBtn.addEventListener('click', onInstallAll);
     el.exportBtn.addEventListener('click', onExport);
     el.saveSettings.addEventListener('click', () => saveSettings());

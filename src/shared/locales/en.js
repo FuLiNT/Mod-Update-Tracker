@@ -193,6 +193,13 @@ const en = {
   'creator.addToList': 'Add to list',
   'creator.showAll': 'Show all ({count})',
   'creator.showLess': 'Show less',
+  'settings.layout': 'Layout',
+  'layout.table': 'Table',
+  'layout.sidebar': 'Side menu',
+  'layout.cards': 'Cards',
+  'settings.effects': 'Effects',
+  'summary.new': '{count} new',
+  'summary.stale': '{count} over a year old',
 };
 
 if (typeof module !== 'undefined' && module.exports) {

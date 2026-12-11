@@ -193,6 +193,13 @@ const tr = {
   'creator.addToList': 'Listeye ekle',
   'creator.showAll': 'Tümünü göster ({count})',
   'creator.showLess': 'Daha az göster',
+  'settings.layout': 'Görünüm düzeni',
+  'layout.table': 'Tablo',
+  'layout.sidebar': 'Yan menü',
+  'layout.cards': 'Kartlar',
+  'settings.effects': 'Efektler',
+  'summary.new': '{count} yeni',
+  'summary.stale': '{count} tanesi 1 yıldan eski',
 };
 
 if (typeof module !== 'undefined' && module.exports) {

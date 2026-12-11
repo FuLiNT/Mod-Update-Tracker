@@ -11,7 +11,7 @@ const homeLists = () => GAMES.map((g) => ({ id: g.home, name: '', game: g.id }))
 function defaultData() {
   return {
     settings: {
-      language: 'en', curseforgeApiKey: '', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate',
+      language: 'en', curseforgeApiKey: '', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true,
     },
     lists: homeLists(),
     activeList: 'main',

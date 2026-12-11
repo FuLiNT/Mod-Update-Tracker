@@ -2,6 +2,11 @@
 
 A small Windows desktop app (Electron) that shows when your tracked Minecraft mods and modpacks were last updated. Search Modrinth and CurseForge, add the projects you care about, and see the latest release date, version, Minecraft version and release channel in one table sorted by most recent update. One button refreshes the whole list.
 
+## Appearance
+
+Settings offers three layouts (table, side menu, cards), dark and light themes, and a switch for
+the effects. Each game has its own colour.
+
 ## Following creators
 
 The **Creators** view of each game tab lists the people you follow and their projects, marked
