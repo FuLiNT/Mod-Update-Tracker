@@ -209,7 +209,7 @@
     ['effects'], ['ambient'], ['glass'], ['ageDots'], ['charts'], ['stagger'], ['countUp'], ['topButton'], ['toasts'], ['progress'],
   ];
   const lookEls = {};
-  const THEMES = ['dark', 'light', 'amoled', 'midnight', 'sepia'];
+  const THEMES = ['system', 'dark', 'light', 'amoled', 'midnight', 'sepia'];
 
   function buildLooks() {
     for (const [key, choices] of LOOKS) {
@@ -292,12 +292,18 @@
     select.value = selected;
   }
 
+  // "system" follows Windows. Light and dark are the base; the other palettes only change
+  // colours on top of one of them.
+  function applyTheme() {
+    const chosen = THEMES.includes(state.data.settings.theme) ? state.data.settings.theme : 'system';
+    const palette = chosen === 'system' ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : chosen;
+    document.documentElement.dataset.palette = palette;
+    document.documentElement.dataset.theme = palette === 'light' || palette === 'sepia' ? 'light' : 'dark';
+  }
+
   function renderStatic() {
     document.documentElement.lang = lang();
-    const palette = THEMES.includes(state.data.settings.theme) ? state.data.settings.theme : 'dark';
-    document.documentElement.dataset.palette = palette;
-    // Light and dark are the base; the others only change colours on top of one of them.
-    document.documentElement.dataset.theme = palette === 'light' || palette === 'sepia' ? 'light' : 'dark';
+    applyTheme();
     document.title = t('app.title');
     el.title.textContent = t('app.title');
     el.settingsBtn.textContent = t('settings.title');
@@ -322,7 +328,7 @@
     el.settingsHelp.textContent = t('settings.curseforgeHelp');
     el.saveSettings.textContent = t('settings.save');
     el.themeLabel.textContent = t('settings.theme');
-    fillSelect(el.themeSelect, THEMES.map((key) => [key, t(`theme.${key}`)]), THEMES.includes(state.data.settings.theme) ? state.data.settings.theme : 'dark');
+    fillSelect(el.themeSelect, THEMES.map((key) => [key, t(`theme.${key}`)]), THEMES.includes(state.data.settings.theme) ? state.data.settings.theme : 'system');
     el.autoRefreshLabel.textContent = t('settings.autoRefresh');
     el.autoRefresh.checked = state.data.settings.autoRefresh !== false;
     el.searchLabel.textContent = t('search.label');
@@ -662,6 +668,7 @@
 
   function renderRow(entry, release, have) {
     const tr = document.createElement('tr');
+    tr.dataset.id = entry.id;
     tr.style.setProperty('--i', String(Math.min(state.rowIndex++, 24)));
     if (entry.isNew) tr.classList.add('is-new');
     const open = state.expanded.has(entry.id);
@@ -1233,6 +1240,53 @@
   }
 
   // Opening the details counts as having seen the new release.
+  // Open a mod's details: show its list, clear filters that hide it, scroll to it.
+  function revealEntry(entry) {
+    el.viewTabs.querySelector('[data-view="lists"]').click();
+    state.expanded.add(entry.id);
+    renderTable();
+    const find = () => el.rows.querySelector(`tr[data-id="${CSS.escape(entry.id)}"]`);
+    if (!find()) {
+      state.filter = 'all';
+      state.versionFilter = '';
+      state.loaderFilter = '';
+      state.nameFilter = '';
+      el.nameFilter.value = '';
+      renderTable();
+    }
+    const row = find();
+    if (!row) return;
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    row.classList.add('found');
+    setTimeout(() => row.classList.remove('found'), 1600);
+  }
+
+  function paletteItems() {
+    const items = [];
+    const add = (kind, label, run, hint) => items.push({ kind: t(`palette.kind.${kind}`), label, run, hint });
+    for (const btn of el.gameTabs.querySelectorAll('.tab')) {
+      const id = btn.dataset.game;
+      if (id !== game().id) add('game', btn.textContent, () => onGame(id));
+    }
+    for (const view of ['lists', 'creators', 'activity']) {
+      if (view !== state.view) add('view', t(`view.${view}`), () => el.viewTabs.querySelector(`[data-view="${view}"]`).click());
+    }
+    for (const list of state.data.lists) {
+      if (list.game !== game().id || list.id === state.data.activeList) continue;
+      add('list', list.name || t('list.main'), () => {
+        el.viewTabs.querySelector('[data-view="lists"]').click();
+        el.listSelect.value = list.id;
+        el.listSelect.dispatchEvent(new Event('change'));
+      });
+    }
+    add('action', t('refresh.button'), () => el.refreshBtn.click());
+    add('action', t('settings.title'), () => el.settingsBtn.click());
+    if (!el.markSeenBtn.disabled) add('action', t('action.markAllSeen'), () => el.markSeenBtn.click());
+    add('action', t('palette.search'), () => { el.viewTabs.querySelector('[data-view="lists"]').click(); el.searchInput.focus(); });
+    for (const entry of listEntries()) add('mod', entry.name, () => revealEntry(entry), `${t(`kind.${entry.kind}`)} · ${SOURCE_NAMES[entry.source]}`);
+    return items;
+  }
+
   async function onToggle(entry) {
     if (state.expanded.has(entry.id)) {
       state.expanded.delete(entry.id);
@@ -1383,6 +1437,7 @@
     });
     el.removeStaleBtn.addEventListener('click', onRemoveStale);
     buildLooks();
+    window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
     el.toTop.textContent = '↑';
     el.toTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
     window.addEventListener('scroll', () => { el.toTop.hidden = window.scrollY < 400; }, { passive: true });
@@ -1405,7 +1460,11 @@
     document.addEventListener('keydown', (e) => {
       const tag = document.activeElement && document.activeElement.tagName;
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-      if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || (!typing && e.key === '/')) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (globalThis.ModTrackerPalette.isOpen()) globalThis.ModTrackerPalette.close();
+        else globalThis.ModTrackerPalette.open(detailsUi, paletteItems());
+      } else if (!typing && e.key === '/' && !globalThis.ModTrackerPalette.isOpen()) {
         e.preventDefault();
         (state.view === 'creators' ? el.creatorInput : el.searchInput).focus();
       } else if (e.key === 'Escape') {

@@ -248,6 +248,16 @@ const en = {
   'theme.amoled': 'Black',
   'theme.midnight': 'Midnight',
   'theme.sepia': 'Sepia',
+  'theme.system': 'Follow Windows',
+  'palette.title': 'Command palette',
+  'palette.placeholder': 'Jump to a mod, list, game or action...',
+  'palette.none': 'Nothing matches.',
+  'palette.search': 'Search for mods',
+  'palette.kind.game': 'Game',
+  'palette.kind.view': 'View',
+  'palette.kind.list': 'List',
+  'palette.kind.action': 'Action',
+  'palette.kind.mod': 'Mod',
 };
 
 if (typeof module !== 'undefined' && module.exports) {

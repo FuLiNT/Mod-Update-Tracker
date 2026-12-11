@@ -248,6 +248,16 @@ const tr = {
   'theme.amoled': 'Siyah',
   'theme.midnight': 'Gece mavisi',
   'theme.sepia': 'Sepya',
+  'theme.system': 'Windows\'u izle',
+  'palette.title': 'Komut paleti',
+  'palette.placeholder': 'Bir mod, liste, oyun ya da eyleme git...',
+  'palette.none': 'Eşleşen yok.',
+  'palette.search': 'Mod ara',
+  'palette.kind.game': 'Oyun',
+  'palette.kind.view': 'Görünüm',
+  'palette.kind.list': 'Liste',
+  'palette.kind.action': 'Eylem',
+  'palette.kind.mod': 'Mod',
 };
 
 if (typeof module !== 'undefined' && module.exports) {

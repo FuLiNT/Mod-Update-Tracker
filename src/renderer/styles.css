@@ -525,3 +525,22 @@ button.star:hover:not(:disabled) { color: #f0c23e; background: transparent; }
 :root[data-palette="amoled"] { --bg: #000000; --panel: #0b0b0d; --panel-2: #151518; --border: #26262b; --muted: #8b8f98; }
 :root[data-palette="midnight"] { --bg: #0e1424; --panel: #151d33; --panel-2: #1d2742; --border: #2d3a5e; --text: #e3e9f7; --muted: #8e9bbd; }
 :root[data-palette="sepia"] { --bg: #f4ecd8; --panel: #fbf6e8; --panel-2: #ece2c8; --border: #d6c9a6; --text: #3b3226; --muted: #7a6b52; --warn: #8a5a0c; }
+
+/* Command palette. */
+.palette-backdrop { position: fixed; inset: 0; z-index: 100; display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; background: rgba(0, 0, 0, 0.45); }
+.palette { width: min(560px, 92vw); border: 1px solid var(--accent); border-radius: calc(var(--r) * 1.5); background: var(--panel); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); overflow: hidden; }
+.palette input { width: 100%; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 14px 16px; font-size: 16px; background: transparent; }
+.palette input:focus-visible { outline: none; }
+.palette-list { list-style: none; margin: 0; padding: 6px; max-height: 50vh; overflow-y: auto; }
+.palette-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r); cursor: pointer; }
+.palette-item.active { background: color-mix(in srgb, var(--accent) 22%, var(--panel-2)); }
+.palette-kind { flex: 0 0 64px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+.palette-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-empty { padding: 14px; color: var(--muted); text-align: center; }
+tr.found td { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-effects="on"] .palette-backdrop { animation: fade 0.15s ease-out; }
+  :root[data-effects="on"] .palette { animation: arrive 0.2s ease-out; }
+  tr.found td { transition: background 1s; }
+}
+@keyframes fade { from { opacity: 0; } }

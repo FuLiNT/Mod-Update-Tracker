@@ -24,7 +24,7 @@ const PAGE_SIZES = new Set([20, 50]);
 const MAX_ADD = 50;
 const SEARCH_MODES = new Set(['scroll', 'pages']);
 const TABLE_SORTS = new Set(['lastUpdate', 'name', 'downloads']);
-const THEMES = new Set(['dark', 'light', 'amoled', 'midnight', 'sepia']);
+const THEMES = new Set(['system', 'dark', 'light', 'amoled', 'midnight', 'sepia']);
 const LAYOUTS = new Set(['table', 'sidebar', 'cards']);
 // Appearance: switches, and settings with a fixed set of values.
 const LOOK_FLAGS = ['effects', 'ambient', 'glass', 'ageDots', 'charts', 'stagger', 'countUp', 'topButton', 'toasts', 'progress'];
