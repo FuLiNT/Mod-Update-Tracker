@@ -753,7 +753,7 @@
   function baseEntries() {
     const needle = state.nameFilter;
     return listEntries().filter((entry) => (state.filter === 'all' || entry.kind === state.filter)
-      && (!needle || entry.name.toLowerCase().includes(needle)));
+      && (!needle || String(entry.name || '').toLowerCase().includes(needle)));
   }
 
   function sortValue({ entry, release }, key) {

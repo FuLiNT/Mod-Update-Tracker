@@ -4,7 +4,6 @@ const sources = require('./sources');
 const tracker = require('./tracker');
 const { entriesToCsv } = require('./csv');
 const { serializeList, parseList } = require('./share');
-const { mergeWithDefaults } = require('./store');
 const modrinth = require('./sources/modrinth');
 const curseforge = require('./sources/curseforge');
 const steam = require('./sources/steam');
@@ -36,6 +35,7 @@ const LOOK_CHOICES = {
   corners: new Set(['sharp', 'normal', 'round']),
 };
 const BACKUP_FORMAT = 'mod-update-tracker/backup';
+const SOURCE_GAMES = new Set(['minecraft', 'terraria', 'zomboid']);
 const MAX_BACKUP_ENTRIES = 5000;
 const NOTE_LIMIT = 1000;
 const CREATOR_ID = { modrinth: /^\w{1,64}$/, curseforge: /^\d{1,12}$/, steam: /^\d{17}$/ };
@@ -371,7 +371,15 @@ function createHandlers({
   // Everything but the settings and keys, so a backup can be shared or moved safely.
   async function exportBackup() {
     const { lists, entries, creators, lastList } = store.load();
-    return JSON.stringify({ format: BACKUP_FORMAT, version: 1, lists, entries, creators, lastList }, null, 2);
+    // Only what the user chose to track: no install folders, no fetched release data.
+    return JSON.stringify({
+      format: BACKUP_FORMAT,
+      version: 1,
+      lists: lists.map(({ id, name, game }) => ({ id, name, game })),
+      entries: entries.map((e) => ({ source: e.source, projectId: e.projectId, name: e.name, kind: e.kind, note: e.note || '', lists: e.lists })),
+      creators: creators.map(({ game, source, creatorId, name, iconUrl }) => ({ game, source, creatorId, name, iconUrl })),
+      lastList,
+    }, null, 2);
   }
 
   // Merges into what is there: nothing is lost, and a list whose id is taken by a
@@ -385,8 +393,35 @@ function createHandlers({
         return { error: 'BAD_FILE' };
       }
       if (!doc || doc.format !== BACKUP_FORMAT) return { error: 'BAD_FILE' };
-      const incoming = mergeWithDefaults({ lists: doc.lists, entries: doc.entries, creators: doc.creators });
-      if (incoming.entries.length > MAX_BACKUP_ENTRIES) return { error: 'BAD_FILE' };
+      const text1 = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+      const rawLists = Array.isArray(doc.lists) ? doc.lists.slice(0, 200) : [];
+      const rawEntries = Array.isArray(doc.entries) ? doc.entries : [];
+      if (rawEntries.length > MAX_BACKUP_ENTRIES) return { error: 'BAD_FILE' };
+      // A backup is untrusted: everything is rebuilt from a whitelist, and release data
+      // comes from the sources again, never from the file.
+      const incoming = {
+        lists: rawLists
+          .filter((l) => l && typeof l === 'object' && typeof l.id === 'string' && /^[\w-]{1,40}$/.test(l.id) && SOURCE_GAMES.has(l.game))
+          .map((l) => ({ id: l.id, name: text1(l.name, 100), game: l.game })),
+        entries: [],
+        creators: [],
+      };
+      for (const raw of rawEntries) {
+        const clean = sanitizeResult(raw);
+        if (!clean || !Array.isArray(raw.lists)) continue;
+        const entry = tracker.entryFromResult({ ...clean, name: clean.name.slice(0, 200), summary: '', iconUrl: null });
+        incoming.entries.push({ ...entry, note: text1(raw.note, 1000), lists: raw.lists.filter((l) => typeof l === 'string').slice(0, 50) });
+      }
+      for (const raw of Array.isArray(doc.creators) ? doc.creators.slice(0, 500) : []) {
+        if (!raw || typeof raw !== 'object' || !SOURCE_GAMES.has(raw.game) || !CREATOR_ID[raw.source]) continue;
+        const name = text1(raw.name, 100);
+        if (!name || !CREATOR_ID[raw.source].test(String(raw.creatorId))) continue;
+        incoming.creators.push({
+          id: `${raw.game}:${raw.source}:${raw.creatorId}`, game: raw.game, source: raw.source, creatorId: String(raw.creatorId), name,
+          iconUrl: typeof raw.iconUrl === 'string' && raw.iconUrl.startsWith('https://') ? raw.iconUrl : null,
+          projects: [], checkedAt: null, error: null,
+        });
+      }
       const data = store.load();
       const lists = [...data.lists];
       const idMap = new Map();

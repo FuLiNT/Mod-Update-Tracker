@@ -72,3 +72,33 @@ test('backup: a file that is not a backup is refused', async () => {
   assert.deepEqual(await handlers.importBackup('{not json'), { error: 'BAD_FILE' });
   assert.deepEqual(await handlers.importBackup('{"format":"other"}'), { error: 'BAD_FILE' });
 });
+
+test('backup: hostile content is rebuilt from a whitelist', async () => {
+  const { store, handlers } = app();
+  const text = JSON.stringify({
+    format: 'mod-update-tracker/backup',
+    lists: [{ id: 'main', name: 'x', game: 'minecraft' }, { id: '../evil', name: 'y', game: 'minecraft' }],
+    entries: [
+      { id: 'steam:1', source: 'modrinth', projectId: 'P', name: 'Good', kind: 'mod', lists: ['main'], url: 'javascript:alert(1)',
+        latest: { versionName: 'x' }, history: [{ a: 1 }], installs: { main: { dir: 'C:\\Windows', file: '..\\..\\x.dll' } }, isNew: true },
+      { source: 'modrinth', projectId: 'Q', name: { toString: 1 }, lists: ['main'] },
+      { source: 'nowhere', projectId: 'R', name: 'Bad', lists: ['main'] },
+    ],
+    creators: [{ game: 'minecraft', source: 'modrinth', creatorId: 'a b', name: 'bad' }, { game: 'minecraft', source: 'modrinth', creatorId: 'ok1', name: 'Ok', iconUrl: 'http://x' }],
+  });
+  const res = await handlers.importBackup(text);
+  assert.equal(res.error, undefined);
+  const data = store.load();
+  assert.equal(data.entries.length, 1);
+  const [e] = data.entries;
+  assert.equal(e.id, 'modrinth:P');
+  assert.deepEqual(e.installs, {});
+  assert.equal(e.url, null);
+  assert.equal(e.latest, null);
+  assert.deepEqual(e.history, []);
+  assert.equal(data.lists.some((l) => l.id === '../evil'), false);
+  assert.deepEqual(data.creators.map((c) => [c.id, c.iconUrl]), [['minecraft:modrinth:ok1', null]]);
+  const out = JSON.parse(await handlers.exportBackup());
+  assert.equal('installs' in out.entries[0], false);
+  assert.equal('latest' in out.entries[0], false);
+});
