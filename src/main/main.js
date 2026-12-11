@@ -18,6 +18,7 @@ const { t } = require('../shared/i18n');
 
 const ICON = path.join(__dirname, '..', 'assets', 'icon.png');
 const MAX_LIST_BYTES = 5 * 1024 * 1024;
+const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 5 * 60 * 1000;
 // Passed by the Windows login item, so a start at sign-in stays in the tray.
 const HIDDEN_ARG = '--hidden';
@@ -222,6 +223,15 @@ function start() {
     return handlers.importWorkshop(workshopIds(APPS[gameOfList(data, data.activeList).id], libraryFolders(root)));
   });
 
+  ipcMain.handle(CHANNELS.exportBackup, async () => saveTo('mod-tracker-backup.json', 'json', await handlers.exportBackup()));
+  ipcMain.handle(CHANNELS.importBackup, async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }],
+    });
+    if (canceled || !filePaths[0]) return { canceled: true };
+    if (fs.statSync(filePaths[0]).size > MAX_BACKUP_BYTES) return { error: 'BAD_FILE' };
+    return handlers.importBackup(fs.readFileSync(filePaths[0], 'utf8'));
+  });
   ipcMain.handle(CHANNELS.findCreators, (_event, ...args) => handlers.findCreators(...args));
   ipcMain.handle(CHANNELS.searchCreators, (_event, ...args) => handlers.searchCreators(...args));
   ipcMain.handle(CHANNELS.followCreator, (_event, ...args) => handlers.followCreator(...args));

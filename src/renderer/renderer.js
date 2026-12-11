@@ -21,7 +21,8 @@
     data: {
       settings: {
         language: 'en', curseforgeApiKey: '', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6,
-        startWithWindows: false, searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true,
+        startWithWindows: false, searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true, ambient: true, glass: true, ageDots: true, charts: true,
+        toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal',
       },
       lists: [{ id: 'main', name: '' }],
       activeList: 'main',
@@ -31,6 +32,8 @@
     },
     view: 'lists', // or 'creators'
     shownPlace: '', // game, list, view and layout last drawn
+    nameFilter: '',
+    maxDownloads: 0,
     enterTimer: null,
     found: null, // creator search: null, {loading}, {items} or {error}
     foundSeq: 0,
@@ -123,10 +126,12 @@
     stats: $('stats'),
     markSeenBtn: $('mark-seen-btn'),
     searchMode: $('search-mode'),
-    layoutSelect: $('layout-select'),
-    layoutLabel: $('layout-label'),
-    effects: $('effects'),
-    effectsLabel: $('effects-label'),
+    looks: $('looks'),
+    looksTitle: $('looks-title'),
+    backupBtn: $('backup-btn'),
+    restoreBtn: $('restore-btn'),
+    toasts: $('toasts'),
+    nameFilter: $('name-filter'),
     summary: $('summary'),
     searchModeLabel: $('search-mode-label'),
     pager: $('pager'),
@@ -168,12 +173,74 @@
     return text === key ? t('error.UNKNOWN') : text;
   }
 
+  // A pop-up that goes away by itself; with the setting off, the old status line is used.
+  function pushToast(message) {
+    const toast = h('div', 'toast', message);
+    toast.addEventListener('click', () => toast.remove());
+    el.toasts.appendChild(toast);
+    while (el.toasts.children.length > 3) el.toasts.firstChild.remove();
+    setTimeout(() => toast.classList.add('leaving'), 4500);
+    setTimeout(() => toast.remove(), 5000);
+  }
+
   function showStatus(message) {
-    el.status.textContent = message;
+    const toasts = state.data.settings.toasts !== false;
+    el.status.textContent = toasts ? '' : message;
     clearTimeout(state.statusTimer);
-    if (message) {
+    if (toasts) {
+      if (message) pushToast(message);
+    } else if (message) {
       state.statusTimer = setTimeout(() => { el.status.textContent = ''; }, 6000);
     }
+  }
+
+  // Appearance settings: [name, choices] is a menu, [name] a switch. Texts are look.<name>.
+  const LOOKS = [
+    ['layout', ['table', 'sidebar', 'cards'], 'layout', 'table'],
+    ['density', ['comfortable', 'compact'], 'density', 'comfortable'],
+    ['textSize', ['small', 'normal', 'large'], 'text', 'normal'],
+    ['corners', ['sharp', 'normal', 'round'], 'corners', 'normal'],
+    ['effects'], ['ambient'], ['glass'], ['ageDots'], ['charts'], ['toasts'], ['progress'],
+  ];
+  const lookEls = {};
+
+  function buildLooks() {
+    for (const [key, choices] of LOOKS) {
+      const name = h('span');
+      const label = h('label', choices ? '' : 'check');
+      const input = choices ? document.createElement('select') : document.createElement('input');
+      if (!choices) input.type = 'checkbox';
+      label.append(...(choices ? [name, input] : [input, name]));
+      input.addEventListener('change', () => saveSettings({ [key]: choices ? input.value : input.checked }));
+      lookEls[key] = { name, input };
+      el.looks.appendChild(label);
+    }
+  }
+
+  function renderLooks() {
+    el.looksTitle.textContent = t('looks.title');
+    for (const [key, choices, prefix, fallback] of LOOKS) {
+      const { name, input } = lookEls[key];
+      name.textContent = t(`look.${key}`);
+      const value = state.data.settings[key];
+      if (choices) fillSelect(input, choices.map((c) => [c, t(`${prefix}.${c}`)]), choices.includes(value) ? value : fallback);
+      else input.checked = value !== false;
+    }
+  }
+
+  function ageClass(publishedAt) {
+    const days = (Date.now() - Date.parse(publishedAt)) / 86400000;
+    if (Number.isNaN(days)) return null;
+    if (days <= 7) return 'fresh';
+    if (days <= 60) return 'recent';
+    return days <= 365 ? 'aging' : 'stale';
+  }
+
+  // The progress bar runs while anything is being fetched or written.
+  function updateBusy() {
+    const busy = state.refreshing || state.installing !== null || state.busyImport
+      || Boolean(state.page && state.page.loading) || Boolean(state.found && state.found.loading);
+    document.body.classList.toggle('busy', busy);
   }
 
   function showFailure() {
@@ -294,15 +361,20 @@
     el.importListBtn.textContent = t('action.importList');
     el.exportListBtn.textContent = t('action.exportList');
     el.markSeenBtn.textContent = t('action.markAllSeen');
-    const { layout, effects } = state.data.settings;
+    const looks = state.data.settings;
     const root = document.documentElement.dataset;
-    root.layout = layout || 'table';
-    root.effects = effects === false ? 'off' : 'on';
+    const on = (value) => (value === false ? 'off' : 'on');
+    root.layout = looks.layout || 'table';
+    root.density = looks.density || 'comfortable';
+    root.text = looks.textSize || 'normal';
+    root.corners = looks.corners || 'normal';
+    for (const flag of ['effects', 'ambient', 'glass', 'toasts', 'progress']) root[flag] = on(looks[flag]);
     root.game = game().id; // each game has its own accent colour
-    el.layoutLabel.textContent = t('settings.layout');
-    fillSelect(el.layoutSelect, ['table', 'sidebar', 'cards'].map((key) => [key, t(`layout.${key}`)]), root.layout);
-    el.effectsLabel.textContent = t('settings.effects');
-    el.effects.checked = effects !== false;
+    renderLooks();
+    el.backupBtn.textContent = t('backup.save');
+    el.restoreBtn.textContent = t('backup.restore');
+    el.nameFilter.placeholder = t('filter.name');
+    el.nameFilter.setAttribute('aria-label', t('filter.name'));
     el.searchModeLabel.textContent = t('settings.searchMode');
     fillSelect(el.searchMode, [['scroll', t('searchMode.scroll')], ['pages', t('searchMode.pages')]], state.data.settings.searchMode || 'scroll');
     el.prevPage.textContent = t('page.prev');
@@ -385,6 +457,7 @@
 
   // Page controls, shown only in the 50-per-page mode.
   function renderPager() {
+    updateBusy();
     const page = state.page;
     const shown = page !== null && page.mode === 'pages' && Array.isArray(state.results) && !el.resultsPanel.hidden;
     el.pager.hidden = !shown;
@@ -438,6 +511,8 @@
   function whenSpan(publishedAt) {
     const when = h('span', 'when', relativeTime(publishedAt, new Date(), lang()));
     when.dataset.publishedAt = publishedAt;
+    const age = ageClass(publishedAt);
+    if (age && state.data.settings.ageDots !== false) when.dataset.age = age;
     const date = new Date(publishedAt);
     if (!Number.isNaN(date.getTime())) when.title = date.toLocaleString(lang());
     return when;
@@ -465,6 +540,7 @@
     formatCount,
     errorText,
     trackedKeys,
+    settings: () => state.data.settings,
     rerender: () => {
       renderResults();
       renderTable();
@@ -490,6 +566,7 @@
     .reduce((sum, c) => sum + c.projects.filter((p) => p.flag).length, 0);
 
   function renderCreators() {
+    updateBusy();
     const creators = state.view === 'creators';
     el.listsView.hidden = creators;
     el.creatorsView.hidden = !creators;
@@ -626,7 +703,15 @@
       tr.appendChild(h('td'));
     }
     const downloads = entry.stats && entry.stats.downloads;
-    tr.appendChild(h('td', 'num', Number.isFinite(downloads) ? formatCount(downloads) : ''));
+    const numTd = h('td', 'num', Number.isFinite(downloads) ? formatCount(downloads) : '');
+    if (Number.isFinite(downloads) && state.maxDownloads > 0 && state.data.settings.charts !== false) {
+      const track = h('span', 'bar-track');
+      const bar = h('span', 'bar');
+      bar.style.width = `${Math.max(3, Math.round((downloads / state.maxDownloads) * 100))}%`;
+      track.appendChild(bar);
+      numTd.appendChild(track);
+    }
+    tr.appendChild(numTd);
 
     const actTd = h('td', 'actions');
     const link = h('button', 'link', '↗');
@@ -666,7 +751,9 @@
 
   // Entries of the active list that pass the type filter.
   function baseEntries() {
-    return listEntries().filter((entry) => state.filter === 'all' || entry.kind === state.filter);
+    const needle = state.nameFilter;
+    return listEntries().filter((entry) => (state.filter === 'all' || entry.kind === state.filter)
+      && (!needle || entry.name.toLowerCase().includes(needle)));
   }
 
   function sortValue({ entry, release }, key) {
@@ -758,6 +845,7 @@
     el.empty.hidden = entries.length > 0;
     el.tableWrap.hidden = entries.length === 0;
     const rows = visibleRows();
+    state.maxDownloads = Math.max(0, ...rows.map((r) => (r.entry.stats && Number.isFinite(r.entry.stats.downloads) ? r.entry.stats.downloads : 0)));
     const have = trackedKeys();
     for (const { entry, release } of rows) {
       el.rows.appendChild(renderRow(entry, release, have));
@@ -799,6 +887,7 @@
     el.exportListBtn.disabled = listEntries().length === 0;
     el.importModsBtn.disabled = state.busyImport;
     el.importListBtn.disabled = state.busyImport;
+    updateBusy();
   }
 
   // Refresh only the relative-time texts so inputs, search results and the busy button stay untouched.
@@ -1155,6 +1244,7 @@
   async function saveSettings(overrides = {}) {
     try {
       applyData(await window.api.saveSettings({
+        ...state.data.settings,
         language: lang(),
         curseforgeApiKey: el.apiKey.value.trim(),
         steamApiKey: el.steamKey.value.trim(),
@@ -1165,8 +1255,6 @@
         startWithWindows: state.data.settings.startWithWindows,
         searchMode: state.data.settings.searchMode,
         tableSort: state.data.settings.tableSort,
-        layout: state.data.settings.layout,
-        effects: state.data.settings.effects,
         ...overrides,
       }));
     } catch (err) {
@@ -1186,6 +1274,8 @@
     el.searchInput.value = '';
     el.newListForm.hidden = true;
     el.creatorInput.value = '';
+    el.nameFilter.value = '';
+    state.nameFilter = '';
     state.found = null;
     state.foundSeq += 1;
     showStatus('');
@@ -1242,8 +1332,34 @@
       saveSettings({ tableSort: key });
     });
     el.removeStaleBtn.addEventListener('click', onRemoveStale);
-    el.layoutSelect.addEventListener('change', () => saveSettings({ layout: el.layoutSelect.value }));
-    el.effects.addEventListener('change', () => saveSettings({ effects: el.effects.checked }));
+    buildLooks();
+    el.backupBtn.addEventListener('click', async () => {
+      try {
+        const res = await window.api.exportBackup();
+        if (res && !res.canceled) showStatus(t('export.saved', { path: res.path }));
+      } catch (err) {
+        showFailure();
+      }
+    });
+    el.restoreBtn.addEventListener('click', () => onImport(
+      () => window.api.importBackup(),
+      (res) => t('backup.restored', { count: res.count }),
+    ));
+    el.nameFilter.addEventListener('input', () => {
+      state.nameFilter = el.nameFilter.value.trim().toLowerCase();
+      renderTable();
+    });
+    document.addEventListener('keydown', (e) => {
+      const tag = document.activeElement && document.activeElement.tagName;
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || (!typing && e.key === '/')) {
+        e.preventDefault();
+        (state.view === 'creators' ? el.creatorInput : el.searchInput).focus();
+      } else if (e.key === 'Escape') {
+        if (!el.resultsPanel.hidden) el.closeResults.click();
+        else if (typing) document.activeElement.blur();
+      }
+    });
     el.updateAllBtn.addEventListener('click', onInstallAll);
     el.exportBtn.addEventListener('click', onExport);
     el.saveSettings.addEventListener('click', () => saveSettings());
@@ -1278,6 +1394,8 @@
     el.startWithWindows.addEventListener('change', () => saveSettings({ startWithWindows: el.startWithWindows.checked }));
     el.listSelect.addEventListener('change', () => {
       state.versionFilter = '';
+      el.nameFilter.value = '';
+      state.nameFilter = '';
       runListAction(() => window.api.setActiveList(el.listSelect.value));
     });
     el.newListBtn.addEventListener('click', () => {

@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <div id="progress" aria-hidden="true"></div>
   <div id="side">
   <header class="app-header">
     <h1 id="app-title"></h1>
@@ -51,9 +52,6 @@
     <div class="settings-grid">
       <label for="theme-select" id="theme-label"></label>
       <select id="theme-select"></select>
-      <label for="layout-select" id="layout-label"></label>
-      <select id="layout-select"></select>
-      <label class="check"><input id="effects" type="checkbox"><span id="effects-label"></span></label>
       <label for="search-mode" id="search-mode-label"></label>
       <select id="search-mode"></select>
       <label class="check"><input id="auto-refresh" type="checkbox"><span id="auto-refresh-label"></span></label>
@@ -61,6 +59,12 @@
       <label for="check-hours" id="check-hours-label"></label>
       <select id="check-hours"></select>
       <label class="check"><input id="start-with-windows" type="checkbox"><span id="start-with-windows-label"></span></label>
+    </div>
+    <h3 id="looks-title" class="looks-title"></h3>
+    <div id="looks" class="settings-grid"></div>
+    <div class="row backup-row">
+      <button type="button" id="backup-btn"></button>
+      <button type="button" id="restore-btn"></button>
     </div>
   </section>
 
@@ -137,6 +141,7 @@
     <select id="version-select"></select>
     <select id="loader-select"></select>
     <select id="table-sort"></select>
+    <input id="name-filter" type="search" autocomplete="off">
     <button type="button" id="remove-stale-btn" hidden></button>
   </div>
 
@@ -168,6 +173,8 @@
     </div>
   </footer>
   </div>
+
+  <div id="toasts" aria-live="polite"></div>
 
   <script src="../shared/locales/en.js"></script>
   <script src="../shared/locales/tr.js"></script>

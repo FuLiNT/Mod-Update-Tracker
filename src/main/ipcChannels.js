@@ -29,6 +29,8 @@ const CHANNELS = Object.freeze({
   choosePrism: 'tracker:choosePrism',
   setGame: 'tracker:setGame',
   importWorkshop: 'tracker:importWorkshop',
+  exportBackup: 'tracker:exportBackup',
+  importBackup: 'tracker:importBackup',
   findCreators: 'tracker:findCreators',
   searchCreators: 'tracker:searchCreators',
   followCreator: 'tracker:followCreator',

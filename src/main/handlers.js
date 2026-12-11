@@ -4,6 +4,7 @@ const sources = require('./sources');
 const tracker = require('./tracker');
 const { entriesToCsv } = require('./csv');
 const { serializeList, parseList } = require('./share');
+const { mergeWithDefaults } = require('./store');
 const modrinth = require('./sources/modrinth');
 const curseforge = require('./sources/curseforge');
 const steam = require('./sources/steam');
@@ -26,6 +27,16 @@ const SEARCH_MODES = new Set(['scroll', 'pages']);
 const TABLE_SORTS = new Set(['lastUpdate', 'name', 'downloads']);
 const THEMES = new Set(['dark', 'light']);
 const LAYOUTS = new Set(['table', 'sidebar', 'cards']);
+// Appearance: switches, and settings with a fixed set of values.
+const LOOK_FLAGS = ['effects', 'ambient', 'glass', 'ageDots', 'charts', 'toasts', 'progress'];
+const LOOK_CHOICES = {
+  layout: LAYOUTS,
+  density: new Set(['comfortable', 'compact']),
+  textSize: new Set(['small', 'normal', 'large']),
+  corners: new Set(['sharp', 'normal', 'round']),
+};
+const BACKUP_FORMAT = 'mod-update-tracker/backup';
+const MAX_BACKUP_ENTRIES = 5000;
 const NOTE_LIMIT = 1000;
 const CREATOR_ID = { modrinth: /^\w{1,64}$/, curseforge: /^\d{1,12}$/, steam: /^\d{17}$/ };
 const EXTERNAL_HOSTS = new Set(['modrinth.com', 'www.modrinth.com', 'curseforge.com', 'www.curseforge.com', 'steamcommunity.com']);
@@ -218,12 +229,13 @@ function createHandlers({
       const startWithWindows = typeof input.startWithWindows === 'boolean' ? input.startWithWindows : data.settings.startWithWindows;
       const searchMode = SEARCH_MODES.has(input.searchMode) ? input.searchMode : data.settings.searchMode;
       const tableSort = TABLE_SORTS.has(input.tableSort) ? input.tableSort : data.settings.tableSort;
-      const layout = LAYOUTS.has(input.layout) ? input.layout : data.settings.layout;
-      const effects = typeof input.effects === 'boolean' ? input.effects : data.settings.effects;
+      const looks = {};
+      for (const flag of LOOK_FLAGS) looks[flag] = typeof input[flag] === 'boolean' ? input[flag] : data.settings[flag];
+      for (const [name, allowed] of Object.entries(LOOK_CHOICES)) looks[name] = allowed.has(input[name]) ? input[name] : data.settings[name];
       return finish({
         ...data,
         settings: {
-          searchMode, tableSort, layout, effects, language, curseforgeApiKey, steamApiKey, theme, autoRefresh, background, checkHours, startWithWindows, prismPath: data.settings.prismPath,
+          searchMode, tableSort, ...looks, language, curseforgeApiKey, steamApiKey, theme, autoRefresh, background, checkHours, startWithWindows, prismPath: data.settings.prismPath,
         },
       });
     });
@@ -354,6 +366,64 @@ function createHandlers({
   async function addMany(results) {
     const clean = (Array.isArray(results) ? results : []).slice(0, MAX_ADD).map(sanitizeResult).filter(Boolean);
     return addItems(clean.map((result) => ({ result })), store.load().activeList);
+  }
+
+  // Everything but the settings and keys, so a backup can be shared or moved safely.
+  async function exportBackup() {
+    const { lists, entries, creators, lastList } = store.load();
+    return JSON.stringify({ format: BACKUP_FORMAT, version: 1, lists, entries, creators, lastList }, null, 2);
+  }
+
+  // Merges into what is there: nothing is lost, and a list whose id is taken by a
+  // different list gets a new id, with the entries that point at it.
+  function importBackup(text) {
+    return withLock(async () => {
+      let doc;
+      try {
+        doc = JSON.parse(String(text).replace(/^\uFEFF/, ''));
+      } catch (err) {
+        return { error: 'BAD_FILE' };
+      }
+      if (!doc || doc.format !== BACKUP_FORMAT) return { error: 'BAD_FILE' };
+      const incoming = mergeWithDefaults({ lists: doc.lists, entries: doc.entries, creators: doc.creators });
+      if (incoming.entries.length > MAX_BACKUP_ENTRIES) return { error: 'BAD_FILE' };
+      const data = store.load();
+      const lists = [...data.lists];
+      const idMap = new Map();
+      for (const list of incoming.lists) {
+        // The same list again, even under another id, is not added twice.
+        const twin = lists.find((l) => l.name === list.name && l.game === list.game && (l.id === list.id || l.name !== ''));
+        const taken = lists.some((l) => l.id === list.id);
+        if (twin) {
+          idMap.set(list.id, twin.id);
+        } else if (taken) {
+          let n = 1;
+          while (lists.some((l) => l.id === `list-${n}`)) n += 1;
+          lists.push({ ...list, id: `list-${n}` });
+          idMap.set(list.id, `list-${n}`);
+        } else {
+          lists.push(list);
+          idMap.set(list.id, list.id);
+        }
+      }
+      const entries = new Map(data.entries.map((e) => [e.id, e]));
+      for (const entry of incoming.entries) {
+        const mapped = entry.lists.map((l) => idMap.get(l)).filter(Boolean);
+        if (!mapped.length) continue;
+        // Install records hold folders and file names of one computer; a backup file is
+        // untrusted input, so they are never taken from it.
+        const have = entries.get(entry.id);
+        if (have) {
+          entries.set(entry.id, { ...have, lists: Array.from(new Set([...have.lists, ...mapped])) });
+        } else {
+          entries.set(entry.id, { ...entry, lists: Array.from(new Set(mapped)), installs: {} });
+        }
+      }
+      const known = new Set(data.creators.map((c) => c.id));
+      const creatorsNew = incoming.creators.filter((c) => !known.has(c.id));
+      const saved = finish({ ...data, lists, entries: Array.from(entries.values()), creators: [...data.creators, ...creatorsNew] });
+      return { data: saved, count: incoming.entries.length };
+    });
   }
 
   async function exportList() {
@@ -662,7 +732,7 @@ function createHandlers({
   }
 
   return {
-    getState, setGame, importWorkshop, findCreators, searchCreators, followCreator, unfollowCreator, search, addEntry, addMany, removeEntry, removeMany, refreshAll, saveSettings, updateEntry, markSeen, openUrl, buildCsv,
+    getState, setGame, importWorkshop, exportBackup, importBackup, findCreators, searchCreators, followCreator, unfollowCreator, search, addEntry, addMany, removeEntry, removeMany, refreshAll, saveSettings, updateEntry, markSeen, openUrl, buildCsv,
     createList, deleteList, setActiveList, exportList, importList, importMods, installUpdate, installAll, restoreUpdate, prismImport, setPrismPath,
     getChangelog, getDependencies, getContents,
   };

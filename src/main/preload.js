@@ -37,5 +37,7 @@ contextBridge.exposeInMainWorld('api', {
   searchCreators: (query, source) => ipcRenderer.invoke('tracker:searchCreators', query, source),
   followCreator: (creator) => ipcRenderer.invoke('tracker:followCreator', creator),
   unfollowCreator: (id) => ipcRenderer.invoke('tracker:unfollowCreator', id),
+  exportBackup: () => ipcRenderer.invoke('tracker:exportBackup'),
+  importBackup: () => ipcRenderer.invoke('tracker:importBackup'),
   onChanged: (callback) => ipcRenderer.on('tracker:changed', () => callback()),
 });

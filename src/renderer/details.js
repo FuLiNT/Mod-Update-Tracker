@@ -6,6 +6,36 @@
   const { averageGapDays, availableUpdate, shortVersion } = globalThis.ModTrackerInsights;
   const HISTORY_SHOWN = 10;
 
+  // Release dates as dots on a line: bunched dots are a busy stretch, gaps are quiet ones.
+  function timeline(ui, entry) {
+    if (ui.settings().charts === false || entry.source === 'steam') return null;
+    const times = entry.history.map((r) => Date.parse(r.publishedAt)).filter(Number.isFinite).slice(0, 30);
+    if (times.length < 2) return null;
+    const width = 320;
+    const min = Math.min(...times);
+    const span = Math.max(...times) - min || 1;
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${width} 26`);
+    svg.setAttribute('class', 'timeline');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', ui.t('details.timeline', { count: times.length }));
+    const line = document.createElementNS(NS, 'line');
+    for (const [name, value] of [['x1', 4], ['x2', width - 4], ['y1', 13], ['y2', 13]]) line.setAttribute(name, String(value));
+    svg.appendChild(line);
+    times.forEach((time, i) => {
+      const dot = document.createElementNS(NS, 'circle');
+      dot.setAttribute('cx', String(4 + ((time - min) / span) * (width - 8)));
+      dot.setAttribute('cy', '13');
+      dot.setAttribute('r', i === 0 ? '5' : '3.5');
+      dot.setAttribute('class', i === 0 ? 'dot latest' : 'dot');
+      svg.appendChild(dot);
+    });
+    const wrap = ui.h('div', 'timeline-wrap');
+    wrap.append(svg, ui.h('span', 'muted', ui.t('details.timeline', { count: times.length })));
+    return wrap;
+  }
+
   /**
    * @param {object} ui helpers and actions from renderer.js
    * @param {object} entry
@@ -49,6 +79,8 @@
     const update = availableUpdate(entry);
     if (update) meta.appendChild(h('span', 'accent', t('details.updateTo', { version: update.versionName })));
     box.appendChild(meta);
+    const chart = timeline(ui, entry);
+    if (chart) box.appendChild(chart);
 
     if (update) {
       if (entry.installed.dir && entry.installed.file) {

@@ -4,7 +4,7 @@ A small Windows desktop app (Electron) that shows when your tracked Minecraft mo
 
 ## Appearance
 
-Settings offers three layouts (table, side menu, cards), dark and light themes, and a switch for
+Settings has an Appearance part: layout (table, side menu, cards), spacing, text size, corners, and switches
 the effects. Each game has its own colour.
 
 ## Following creators
