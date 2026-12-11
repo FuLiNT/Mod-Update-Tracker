@@ -9,6 +9,8 @@ the effects. Each game has its own colour.
 
 Star a mod to pin it to the top of its list.
 
+The Activity tab shows the releases of the open list day by day and how many came out each week.
+
 ## Following creators
 
 The **Creators** view of each game tab lists the people you follow and their projects, marked

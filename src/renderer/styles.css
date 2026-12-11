@@ -500,3 +500,23 @@ button.star:hover:not(:disabled) { color: #f0c23e; background: transparent; }
   :root[data-effects="on"] button.star.pinned { animation: pop 0.35s ease-out; }
 }
 @keyframes pop { 40% { transform: scale(1.5); } }
+
+/* Activity view. */
+.activity-title { margin: 14px 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.activity-day { margin: 14px 0 6px; font-size: 14px; }
+.activity-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r); background: var(--panel); overflow: hidden; }
+.activity-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.activity-item:last-child { border-bottom: 0; }
+.activity-item:hover { background: var(--panel-2); }
+.activity-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.week-chart { display: flex; align-items: flex-end; gap: 6px; height: 120px; padding: 8px 12px 4px; border: 1px solid var(--border); border-radius: var(--r); background: var(--panel); }
+.week { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; }
+.week-bar { display: block; width: 100%; max-width: 40px; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.week-bar.current { background: var(--accent); }
+.week-count { font-size: 11px; color: var(--muted); min-height: 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-effects="on"] .week-bar { transform-origin: bottom; animation: rise 0.6s ease-out backwards; }
+  :root[data-effects="on"] .activity-item { transition: transform 0.15s; }
+  :root[data-effects="on"] .activity-item:hover { transform: translateX(4px); }
+}
+@keyframes rise { from { transform: scaleY(0); } }

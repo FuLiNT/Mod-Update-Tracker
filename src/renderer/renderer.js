@@ -68,6 +68,7 @@
     viewTabs: $('view-tabs'),
     listsView: $('lists-view'),
     creatorsView: $('creators-view'),
+    activityView: $('activity-view'),
     creatorForm: $('creator-form'),
     creatorLabel: $('creator-label'),
     creatorInput: $('creator-input'),
@@ -549,6 +550,7 @@
     errorText,
     trackedKeys,
     settings: () => state.data.settings,
+    entries: () => listEntries(),
     rerender: () => {
       renderResults();
       renderTable();
@@ -576,8 +578,9 @@
   function renderCreators() {
     updateBusy();
     const creators = state.view === 'creators';
-    el.listsView.hidden = creators;
+    el.listsView.hidden = state.view !== 'lists';
     el.creatorsView.hidden = !creators;
+    el.activityView.hidden = state.view !== 'activity';
     const flagged = flaggedCount(game().id);
     el.viewTabs.setAttribute('aria-label', t('view.label'));
     for (const btn of el.viewTabs.querySelectorAll('.tab')) {
@@ -587,6 +590,7 @@
       const count = btn.dataset.view === 'creators' && flagged ? ` (${flagged})` : '';
       btn.textContent = t(`view.${btn.dataset.view}`) + count;
     }
+    if (state.view === 'activity') globalThis.ModTrackerActivity.view(detailsUi, { root: el.activityView });
     if (!creators) return;
     for (const option of el.creatorSource.options) {
       option.hidden = !game().sources.includes(option.value);

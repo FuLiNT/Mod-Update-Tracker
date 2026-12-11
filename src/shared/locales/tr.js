@@ -236,6 +236,15 @@ const tr = {
   'accent.red': 'Kırmızı',
   'row.pin': 'Üste sabitle',
   'row.unpin': 'Sabitlemeyi kaldır',
+  'view.activity': 'Etkinlik',
+  'activity.today': 'Bugün',
+  'activity.yesterday': 'Dün',
+  'activity.weeks': 'Haftalık sürüm sayısı, son {count} hafta',
+  'activity.recent': 'Son {days} günün sürümleri',
+  'activity.weekTitle': '{count} sürüm',
+  'activity.empty': 'Gösterilecek bir şey yok. Mod takip edip yenile.',
+  'activity.quiet': 'Son {days} günde sürüm yok.',
+  'activity.more': '{count} tane daha gösterilmiyor.',
 };
 
 if (typeof module !== 'undefined' && module.exports) {

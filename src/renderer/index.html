@@ -30,6 +30,7 @@
   <nav class="tabs" id="view-tabs" role="group">
     <button type="button" class="tab" data-view="lists"></button>
     <button type="button" class="tab" data-view="creators"></button>
+    <button type="button" class="tab" data-view="activity"></button>
   </nav>
   </div>
 
@@ -69,6 +70,8 @@
   </section>
 
   <div id="status" class="status" role="status" aria-live="polite"></div>
+
+  <div id="activity-view" class="view" hidden></div>
 
   <div id="creators-view" class="view" hidden>
     <form id="creator-form" class="toolbar">
@@ -184,6 +187,7 @@
   <script src="../shared/insights.js"></script>
   <script src="../shared/games.js"></script>
   <script src="details.js"></script>
+  <script src="activity.js"></script>
   <script src="creators.js"></script>
   <script src="renderer.js"></script>
 </body>

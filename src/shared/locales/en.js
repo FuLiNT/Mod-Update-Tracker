@@ -236,6 +236,15 @@ const en = {
   'accent.red': 'Red',
   'row.pin': 'Pin to the top',
   'row.unpin': 'Unpin',
+  'view.activity': 'Activity',
+  'activity.today': 'Today',
+  'activity.yesterday': 'Yesterday',
+  'activity.weeks': 'Releases per week, last {count} weeks',
+  'activity.recent': 'Releases in the last {days} days',
+  'activity.weekTitle': '{count} releases',
+  'activity.empty': 'Nothing to show yet. Track some mods and refresh.',
+  'activity.quiet': 'No releases in the last {days} days.',
+  'activity.more': '{count} more not shown.',
 };
 
 if (typeof module !== 'undefined' && module.exports) {
