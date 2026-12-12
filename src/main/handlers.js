@@ -7,15 +7,15 @@ const { serializeList, parseList } = require('./share');
 const modrinth = require('./sources/modrinth');
 const curseforge = require('./sources/curseforge');
 const steam = require('./sources/steam');
-const { MAX_ADDED, makeGame, cleanGames, allGames, gameById, gameOfList } = require('../shared/games');
+const { MAX_ADDED, makeGame, cleanGames, allGames, sourcesOf, gameById, gameOfList } = require('../shared/games');
 const catalogue = require('./catalogue');
-const thunderstore = require('./sources/thunderstore');
+const extra = require('./sources/extra');
 const updater = require('./updater');
 const prismTools = require('./prism');
 const creators = require('./creators');
 const { availableUpdate } = require('../shared/insights');
 
-const SOURCES = new Set(['modrinth', 'curseforge', 'steam', 'thunderstore']);
+const SOURCES = new Set(['modrinth', 'curseforge', 'steam', ...Object.keys(extra)]);
 const LANGUAGES = new Set(['en', 'tr']);
 const SORTS = new Set(['relevance', 'downloads', 'popular', 'updated']);
 // Both APIs reject very deep paging; stay well inside their limits.
@@ -40,8 +40,15 @@ const LOOK_CHOICES = {
 const BACKUP_FORMAT = 'mod-update-tracker/backup';
 const MAX_BACKUP_ENTRIES = 5000;
 const NOTE_LIMIT = 1000;
-const CREATOR_ID = { modrinth: /^\w{1,64}$/, curseforge: /^\d{1,12}$/, steam: /^\d{17}$/, thunderstore: /^\w{1,128}$/ };
-const EXTERNAL_HOSTS = new Set(['thunderstore.io', 'modrinth.com', 'www.modrinth.com', 'curseforge.com', 'www.curseforge.com', 'steamcommunity.com']);
+const CREATOR_ID = {
+  modrinth: /^\w{1,64}$/, curseforge: /^\d{1,12}$/, steam: /^\d{17}$/, thunderstore: /^\w{1,128}$/,
+  hangar: /^\w[\w.-]{0,63}$/, spiget: /^\d{1,10}$/, github: /^[\w-]{1,39}$/, factorio: /^[\w.-]{1,64}$/,
+  vintagestory: /^\d{1,10}$/, nexus: /^\d{1,12}$/, modio: /^\d{1,12}$/,
+};
+const EXTERNAL_HOSTS = new Set([
+  'thunderstore.io', 'hangar.papermc.io', 'www.spigotmc.org', 'github.com', 'mods.factorio.com',
+  'mods.vintagestory.at', 'www.nexusmods.com', 'mod.io',
+  'modrinth.com', 'www.modrinth.com', 'curseforge.com', 'www.curseforge.com', 'steamcommunity.com']);
 
 /**
  * Only https links to the supported sites may be opened in the system browser.
@@ -153,11 +160,11 @@ function createHandlers({
     const data = store.load();
     const { settings } = data;
     const game = gameOfList(data, data.activeList);
-    if ((source === 'steam' || source === 'thunderstore') && !game.sources.includes(source)) return { error: 'UNKNOWN' };
+    if (!sourcesOf(game).includes(source)) return { error: 'UNKNOWN' };
     try {
       const safeLimit = PAGE_SIZES.has(limit) ? limit : 20;
-      const results = source === 'thunderstore'
-        ? await thunderstore.search(query, safeKind, game.community, fetchFn, safeSort, safeOffset, safeLimit)
+      const results = extra[source]
+        ? await extra[source].search(query, safeKind, game, settings, fetchFn, safeSort, safeOffset, safeLimit)
         : source === 'steam'
         ? await searchSteam(query, safeKind, game, settings, safeSort, safeOffset, safeLimit)
         : await sources.search(source, query, safeKind, settings, fetchFn, safeSort, safeOffset, safeLimit, game.curseforgeId);
@@ -173,7 +180,7 @@ function createHandlers({
     return withLock(async () => {
       const data = store.load();
       const clean = sanitizeResult(result);
-      if (!clean || !gameOfList(data, data.activeList).sources.includes(clean.source)) return sortedCopy(data);
+      if (!clean || !sourcesOf(gameOfList(data, data.activeList)).includes(clean.source)) return sortedCopy(data);
       const entry = { ...tracker.entryFromResult(clean), lists: [data.activeList] };
       const existing = data.entries.find((e) => e.id === entry.id);
       if (existing) {
@@ -226,6 +233,8 @@ function createHandlers({
       const language = LANGUAGES.has(input.language) ? input.language : 'en';
       const curseforgeApiKey = typeof input.curseforgeApiKey === 'string' ? input.curseforgeApiKey.trim() : '';
       const steamApiKey = typeof input.steamApiKey === 'string' ? input.steamApiKey.trim() : '';
+      const modioApiKey = typeof input.modioApiKey === 'string' ? input.modioApiKey.trim() : '';
+      const modioApiPath = typeof input.modioApiPath === 'string' ? input.modioApiPath.trim() : '';
       const theme = THEMES.has(input.theme) ? input.theme : data.settings.theme;
       const autoRefresh = typeof input.autoRefresh === 'boolean' ? input.autoRefresh : data.settings.autoRefresh;
       const background = typeof input.background === 'boolean' ? input.background : data.settings.background;
@@ -239,7 +248,7 @@ function createHandlers({
       return finish({
         ...data,
         settings: {
-          searchMode, tableSort, ...looks, language, curseforgeApiKey, steamApiKey, theme, autoRefresh, background, checkHours, startWithWindows, prismPath: data.settings.prismPath,
+          searchMode, tableSort, ...looks, language, curseforgeApiKey, steamApiKey, modioApiKey, modioApiPath, theme, autoRefresh, background, checkHours, startWithWindows, prismPath: data.settings.prismPath,
         },
       });
     });
@@ -385,7 +394,7 @@ function createHandlers({
   async function addItems(items, listId) {
     const { addedIds } = await withLock(async () => {
       const data = store.load();
-      const allowed = data.lists.some((l) => l.id === listId) ? gameOfList(data, listId).sources : [];
+      const allowed = data.lists.some((l) => l.id === listId) ? sourcesOf(gameOfList(data, listId)) : [];
       const byId = new Map(data.entries.map((e) => [e.id, e]));
       const added = [];
       for (const { result, patch } of items.filter((i) => allowed.includes(i.result.source))) {
@@ -604,7 +613,7 @@ function createHandlers({
     });
   }
 
-  const gameHas = (data, source) => gameOfList(data, data.activeList).sources.includes(source);
+  const gameHas = (data, source) => sourcesOf(gameOfList(data, data.activeList)).includes(source);
 
   // Mark the ones already followed in the current game.
   function withFollowed(found, data) {

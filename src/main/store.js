@@ -5,13 +5,13 @@ const path = require('node:path');
 const { gameById, allGames, cleanGames } = require('../shared/games');
 
 // Written encrypted when a codec is available, as <name>Enc.
-const SECRETS = ['curseforgeApiKey', 'steamApiKey'];
+const SECRETS = ['curseforgeApiKey', 'steamApiKey', 'modioApiKey'];
 const homeLists = (added) => allGames(added).map((g) => ({ id: g.home, name: '', game: g.id }));
 
 function defaultData() {
   return {
     settings: {
-      language: 'en', curseforgeApiKey: '', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true, ambient: true, glass: true, ageDots: true, charts: true, stagger: true, countUp: true, topButton: true, accent: 'game', toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal',
+      language: 'en', curseforgeApiKey: '', steamApiKey: '', modioApiKey: '', modioApiPath: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true, ambient: true, glass: true, ageDots: true, charts: true, stagger: true, countUp: true, topButton: true, accent: 'game', toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal',
     },
     lists: homeLists(), games: [],
     activeList: 'main',

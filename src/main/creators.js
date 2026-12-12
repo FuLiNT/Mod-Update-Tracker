@@ -4,7 +4,7 @@
 const modrinth = require('./sources/modrinth');
 const curseforge = require('./sources/curseforge');
 const steam = require('./sources/steam');
-const thunderstore = require('./sources/thunderstore');
+const extra = require('./sources/extra');
 const { gameById } = require('../shared/games');
 
 const LIMIT = 50; // most recently updated projects kept per creator
@@ -19,7 +19,7 @@ const byUpdate = (a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)
 async function ofProject(source, projectId, settings, fetchFn) {
   if (source === 'modrinth') return modrinth.getMembers(projectId, fetchFn);
   if (source === 'curseforge') return curseforge.getAuthors(projectId, settings.curseforgeApiKey, fetchFn);
-  if (source === 'thunderstore') return thunderstore.getTeam(projectId);
+  if (extra[source]) return extra[source].getAuthors(projectId, settings, fetchFn);
   return steam.getCreator(projectId, settings.steamApiKey, fetchFn);
 }
 
@@ -27,7 +27,7 @@ async function ofProject(source, projectId, settings, fetchFn) {
 async function search(source, query, settings, fetchFn, game = gameById('minecraft')) {
   if (source === 'modrinth') return modrinth.findUser(query, fetchFn);
   if (source === 'curseforge') return curseforge.findAuthors(query, settings.curseforgeApiKey, fetchFn, game.curseforgeId);
-  if (source === 'thunderstore') return thunderstore.findTeam(query, game.community, fetchFn);
+  if (extra[source]) return extra[source].findAuthors(query, game, settings, fetchFn);
   return steam.findProfile(query, settings.steamApiKey, fetchFn);
 }
 
@@ -38,7 +38,7 @@ async function projectsOf(creator, settings, fetchFn, added) {
   let projects;
   if (source === 'modrinth') projects = await modrinth.getUserProjects(creatorId, fetchFn, LIMIT);
   else if (source === 'curseforge') projects = await curseforge.getAuthorMods(creatorId, settings.curseforgeApiKey, fetchFn, LIMIT, game.curseforgeId);
-  else if (source === 'thunderstore') projects = await thunderstore.getTeamPackages(creatorId, game.community, fetchFn, LIMIT);
+  else if (extra[source]) projects = await extra[source].getAuthorProjects(creatorId, game, settings, fetchFn, LIMIT);
   else projects = await steam.getUserFiles(creatorId, game.steamAppId, settings.steamApiKey, fetchFn, LIMIT);
   return projects.sort(byUpdate).slice(0, LIMIT);
 }

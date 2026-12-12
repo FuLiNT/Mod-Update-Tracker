@@ -274,6 +274,17 @@ const en = {
   'cf.filter.version': 'Game version',
   'cf.empty.list': 'You are not tracking anything yet. Search to add a mod.',
   'creator.placeholder.thunderstore': 'Team name, exactly as on Thunderstore',
+  'creator.placeholder.hangar': 'Exact Hangar username',
+  'creator.placeholder.spiget': 'SpigotMC author name',
+  'creator.placeholder.github': 'GitHub user or organisation',
+  'creator.placeholder.factorio': 'Factorio mod author',
+  'creator.placeholder.vintagestory': 'Vintage Story mod author',
+  'creator.placeholder.nexus': 'Exact Nexus Mods username',
+  'creator.placeholder.modio': 'Exact mod.io display name',
+  'settings.modioKey': 'mod.io API key',
+  'settings.modioPath': 'mod.io API address (optional)',
+  'settings.modioHelp': 'Create a free key at mod.io/me/access. If that page shows its own API address (https://u-….modapi.io/v1), paste it here.',
+  'error.NO_MODIO_KEY': 'This needs a mod.io API key. Add it in Settings.',
 };
 
 if (typeof module !== 'undefined' && module.exports) {

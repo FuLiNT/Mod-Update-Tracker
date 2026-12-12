@@ -1,8 +1,10 @@
 'use strict';
 
-// Finding games to add: Steam games that have a Workshop, and CurseForge's games.
+// Finding games to add: Steam games that have a Workshop, and the games of the mod sites.
 const steam = require('./sources/steam');
 const thunderstore = require('./sources/thunderstore');
+const nexus = require('./sources/nexus');
+const modio = require('./sources/modio');
 const { makeError, codeForStatus } = require('./sources/errors');
 
 const STORE = 'https://store.steampowered.com/api';
@@ -102,15 +104,58 @@ async function searchThunderstore(text, fetchFn) {
  * Games matching a name or link. One source failing does not hide the other; the error is
  * thrown only when nothing was found.
  */
+// Sites with one game of their own.
+const SINGLE = [
+  { source: 'factorio', name: 'Factorio', host: 'mods.factorio.com' },
+  { source: 'vintagestory', name: 'Vintage Story', host: 'mods.vintagestory.at' },
+];
+
+async function searchSingle(text) {
+  const needle = text.toLowerCase();
+  if (needle.length < 3) return [];
+  return SINGLE.filter((s) => s.name.toLowerCase().includes(needle) || needle.includes(s.host))
+    .map((s) => found(s.source, s.source, s.name, null));
+}
+
+async function searchNexus(text, fetchFn) {
+  const link = text.match(/nexusmods\.com\/(?:games\/)?([a-z0-9]+)/i);
+  if (link) {
+    // A link names the game by its domain; the name is looked up from the same words.
+    const domain = link[1].toLowerCase();
+    const hit = (await nexus.findGames(domain, fetchFn)).find((g) => g.domainName === domain);
+    return [found('nexus', domain, hit ? hit.name : domain, null)];
+  }
+  if (text.length < 2) return [];
+  return (await nexus.findGames(text, fetchFn)).map((g) => found('nexus', g.domainName, g.name, null));
+}
+
+async function searchModio(text, settings, fetchFn) {
+  const link = text.match(/mod\.io\/g\/([a-z0-9-]+)/i);
+  const games = await modio.findGames(link ? link[1].replace(/-/g, ' ') : text, settings, fetchFn);
+  return games.map((g) => found('modio', g.id, g.name, g.logo && g.logo.thumb_320x180));
+}
+
+// An address of one of the mod sites is answered by that site alone.
+function bySiteLink(text, settings, fetchFn) {
+  if (/thunderstore\.io/i.test(text)) return searchThunderstore(text, fetchFn);
+  if (/nexusmods\.com/i.test(text)) return searchNexus(text, fetchFn);
+  if (/(^|\/\/)(www\.)?mod\.io\//i.test(text)) return searchModio(text, settings, fetchFn);
+  if (SINGLE.some((s) => text.toLowerCase().includes(s.host))) return searchSingle(text);
+  return null;
+}
+
 async function findGames(query, settings, fetchFn) {
   const text = String(query || '').trim().slice(0, 200);
   if (!text) return [];
   const key = String((settings && settings.curseforgeApiKey) || '').trim();
-  const isLink = /^https?:|steam|thunderstore\.io/i.test(text);
-  const searches = /thunderstore\.io/i.test(text) ? [searchThunderstore(text, fetchFn)] : [
+  const modioKey = String((settings && settings.modioApiKey) || '').trim();
+  const isLink = /^https?:|steam/i.test(text);
+  const own = bySiteLink(text, settings, fetchFn);
+  const searches = own ? [own] : [
     searchSteam(text, fetchFn),
-    ...(isLink ? [] : [searchThunderstore(text, fetchFn)]),
+    ...(isLink ? [] : [searchSingle(text), searchThunderstore(text, fetchFn), searchNexus(text, fetchFn)]),
     ...(key && !isLink ? [searchCurseForge(text, key, fetchFn)] : []),
+    ...(modioKey && !isLink ? [searchModio(text, settings, fetchFn)] : []),
   ];
   const results = await Promise.allSettled(searches);
   const games = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));

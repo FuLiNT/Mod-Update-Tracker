@@ -2,7 +2,7 @@
 
 const FORMAT = 'mod-update-tracker/list';
 const MAX_ITEMS = 1000;
-const { allGames } = require('../shared/games');
+const { allGames, sourcesOf } = require('../shared/games');
 
 /**
  * Serialise a list for sharing or backup. Settings (and the API key) are never included.
@@ -40,7 +40,7 @@ function parseList(text, added) {
   if (!game) return { name: '', game: String(doc.game), items: [] };
   const items = [];
   for (const it of doc.items.slice(0, MAX_ITEMS)) {
-    if (!it || !game.sources.includes(it.source)) continue;
+    if (!it || !sourcesOf(game).includes(it.source)) continue;
     const projectId = typeof it.projectId === 'string' ? it.projectId.trim() : '';
     const name = typeof it.name === 'string' ? it.name.trim() : '';
     if (!projectId || !name) continue;

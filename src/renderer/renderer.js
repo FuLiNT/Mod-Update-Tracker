@@ -7,8 +7,11 @@
     releaseForVersion, collectVersions, channelCounts, supports, availableUpdate, compareVersions, shortVersion, isStale,
   } = globalThis.ModTrackerInsights;
 
-  const { gameOfList, allGames } = globalThis.games;
-  const SOURCE_NAMES = { modrinth: 'Modrinth', curseforge: 'CurseForge', steam: 'Steam Workshop', thunderstore: 'Thunderstore' };
+  const { gameOfList, allGames, sourcesOf } = globalThis.games;
+  const SOURCE_NAMES = {
+    modrinth: 'Modrinth', curseforge: 'CurseForge', steam: 'Steam Workshop', thunderstore: 'Thunderstore',
+    hangar: 'Hangar', spiget: 'SpigotMC', github: 'GitHub', factorio: 'Factorio', vintagestory: 'Vintage Story', nexus: 'Nexus Mods', modio: 'mod.io',
+  };
   const SORT_KEYS = ['name', 'lastUpdate', 'version', 'minecraft', 'downloads'];
   const LOADERS = [['forge', 'Forge'], ['fabric', 'Fabric'], ['neoforge', 'NeoForge'], ['quilt', 'Quilt']];
   // Results per request; a shorter page means the end was reached.
@@ -20,7 +23,7 @@
   const state = {
     data: {
       settings: {
-        language: 'en', curseforgeApiKey: '', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6,
+        language: 'en', curseforgeApiKey: '', steamApiKey: '', modioApiKey: '', modioApiPath: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6,
         startWithWindows: false, searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true, ambient: true, glass: true, ageDots: true, charts: true,
         stagger: true, countUp: true, topButton: true, accent: 'game', toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal',
       },
@@ -64,6 +67,11 @@
     settingsTitle: $('settings-title'),
     apiKeyLabel: $('api-key-label'),
     apiKey: $('api-key'),
+    modioKeyLabel: $('modio-key-label'),
+    modioKey: $('modio-key'),
+    modioPathLabel: $('modio-path-label'),
+    modioPath: $('modio-path'),
+    modioHelp: $('modio-help'),
     gameTabs: $('game-tabs'),
     addGamePanel: $('addgame-panel'),
     viewTabs: $('view-tabs'),
@@ -155,8 +163,10 @@
   const onSteam = () => game().sources.includes('steam');
   const notMinecraft = () => game().id !== 'minecraft';
   // A CurseForge game other than Minecraft: mods only, no loaders or modpacks.
-  const otherCurseForge = () => notMinecraft() && game().sources.includes('curseforge');
-  const onThunderstore = () => game().sources.includes('thunderstore');
+  const sources = () => sourcesOf(game());
+  // Where nothing but single mods exists, and where releases name no game version.
+  const modsOnly = () => !game().sources.some((s) => s === 'modrinth' || s === 'steam' || s === 'thunderstore');
+  const unversioned = () => ['thunderstore', 'nexus', 'modio'].includes(game().sources[0]);
   // Elsewhere a `steam.<key>` or `cf.<key>` text, when there is one, replaces the Minecraft wording.
   const t = (key, params) => {
     const prefix = onSteam() ? 'steam' : notMinecraft() ? 'cf' : null;
@@ -168,7 +178,7 @@
   };
   // Steam mods have no version names, so that column is left out.
   // Thunderstore mods name no game versions, so that column goes too.
-  const sortKeys = () => SORT_KEYS.filter((key) => (key !== 'version' || !onSteam()) && (key !== 'minecraft' || !onThunderstore()));
+  const sortKeys = () => SORT_KEYS.filter((key) => (key !== 'version' || !onSteam()) && (key !== 'minecraft' || !unversioned()));
 
   function h(tag, className, text) {
     const node = document.createElement(tag);
@@ -392,23 +402,26 @@
     el.settingsBtn.textContent = t('settings.title');
     el.settingsTitle.textContent = t('settings.title');
     el.apiKeyLabel.textContent = t('settings.curseforgeKey');
+    el.modioKeyLabel.textContent = t('settings.modioKey');
+    el.modioPathLabel.textContent = t('settings.modioPath');
+    el.modioHelp.textContent = t('settings.modioHelp');
     el.steamKeyLabel.textContent = t('settings.steamKey');
     el.steamHelp.textContent = t('settings.steamHelp');
     el.saveSteamKey.textContent = t('settings.save');
     el.gameTabs.setAttribute('aria-label', t('game.label'));
     renderGameTabs();
     for (const option of el.sourceSelect.options) {
-      option.hidden = !game().sources.includes(option.value);
+      option.hidden = !sources().includes(option.value);
       option.disabled = option.hidden;
     }
-    if (!game().sources.includes(el.sourceSelect.value)) el.sourceSelect.value = game().sources[0];
-    el.sourceSelect.hidden = game().sources.length === 1;
+    if (!sources().includes(el.sourceSelect.value)) el.sourceSelect.value = sources()[0];
+    el.sourceSelect.hidden = sources().length === 1;
     el.loaderSelect.hidden = notMinecraft();
-    el.versionSelect.hidden = onThunderstore();
-    el.kindSelect.options[1].hidden = otherCurseForge();
-    el.kindSelect.options[1].disabled = otherCurseForge();
-    if (otherCurseForge()) el.kindSelect.value = 'mod';
-    el.tabs.hidden = otherCurseForge();
+    el.versionSelect.hidden = unversioned();
+    el.kindSelect.options[1].hidden = modsOnly();
+    el.kindSelect.options[1].disabled = modsOnly();
+    if (modsOnly()) el.kindSelect.value = 'mod';
+    el.tabs.hidden = modsOnly();
     el.settingsHelp.textContent = t('settings.curseforgeHelp');
     el.saveSettings.textContent = t('settings.save');
     el.themeLabel.textContent = t('settings.theme');
@@ -458,7 +471,7 @@
     el.newListName.placeholder = t('list.name');
     el.deleteListBtn.textContent = t('list.delete');
     el.importModsBtn.textContent = t('action.importMods');
-    el.importModsBtn.hidden = otherCurseForge() || onThunderstore();
+    el.importModsBtn.hidden = notMinecraft() && !onSteam();
     el.importListBtn.textContent = t('action.importList');
     el.exportListBtn.textContent = t('action.exportList');
     el.markSeenBtn.textContent = t('action.markAllSeen');
@@ -690,11 +703,11 @@
     if (state.view === 'activity') globalThis.ModTrackerActivity.view(detailsUi, { root: el.activityView });
     if (!creators) return;
     for (const option of el.creatorSource.options) {
-      option.hidden = !game().sources.includes(option.value);
+      option.hidden = !sources().includes(option.value);
       option.disabled = option.hidden;
     }
-    if (!game().sources.includes(el.creatorSource.value)) el.creatorSource.value = game().sources[0];
-    el.creatorSource.hidden = game().sources.length === 1;
+    if (!sources().includes(el.creatorSource.value)) el.creatorSource.value = sources()[0];
+    el.creatorSource.hidden = sources().length === 1;
     el.creatorSource.setAttribute('aria-label', t('search.source'));
     el.creatorLabel.textContent = t('creator.label');
     el.creatorInput.placeholder = t(`creator.placeholder.${el.creatorSource.value}`);
@@ -822,7 +835,7 @@
     }
     if (!onSteam()) tr.appendChild(versionTd);
     if (release) {
-      if (!onThunderstore()) tr.appendChild(minecraftCell(release));
+      if (!unversioned()) tr.appendChild(minecraftCell(release));
     } else {
       tr.appendChild(h('td'));
     }
@@ -1005,7 +1018,7 @@
     const counts = channelCounts(rows.map((r) => r.release).filter(Boolean));
     const parts = [t('stats.tracked', { count: total })];
     if (rows.length !== total) parts.push(t('stats.shown', { count: rows.length }));
-    for (const channel of onSteam() || onThunderstore() ? [] : ['release', 'beta', 'alpha']) {
+    for (const channel of onSteam() || unversioned() ? [] : ['release', 'beta', 'alpha']) {
       parts.push(`${t(`channel.${channel}`)}: ${counts[channel]}`);
     }
     el.stats.textContent = total === 0 ? '' : parts.join(' · ');
@@ -1057,6 +1070,8 @@
     state.data = data;
     if (document.activeElement !== el.apiKey) el.apiKey.value = data.settings.curseforgeApiKey || '';
     if (document.activeElement !== el.steamKey) el.steamKey.value = data.settings.steamApiKey || '';
+    if (document.activeElement !== el.modioKey) el.modioKey.value = data.settings.modioApiKey || '';
+    if (document.activeElement !== el.modioPath) el.modioPath.value = data.settings.modioApiPath || '';
     render();
   }
 
@@ -1439,6 +1454,8 @@
         language: lang(),
         curseforgeApiKey: el.apiKey.value.trim(),
         steamApiKey: el.steamKey.value.trim(),
+      modioApiKey: el.modioKey.value.trim(),
+      modioApiPath: el.modioPath.value.trim(),
         theme: state.data.settings.theme,
         autoRefresh: state.data.settings.autoRefresh,
         background: state.data.settings.background,

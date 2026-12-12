@@ -274,6 +274,17 @@ const tr = {
   'cf.filter.version': 'Oyun sürümü',
   'cf.empty.list': 'Henüz bir şey takip etmiyorsun. Mod eklemek için ara.',
   'creator.placeholder.thunderstore': 'Takım adı, Thunderstore\'daki gibi birebir',
+  'creator.placeholder.hangar': 'Hangar kullanıcı adı (birebir)',
+  'creator.placeholder.spiget': 'SpigotMC yapımcı adı',
+  'creator.placeholder.github': 'GitHub kullanıcısı ya da kuruluşu',
+  'creator.placeholder.factorio': 'Factorio mod yapımcısı',
+  'creator.placeholder.vintagestory': 'Vintage Story mod yapımcısı',
+  'creator.placeholder.nexus': 'Nexus Mods kullanıcı adı (birebir)',
+  'creator.placeholder.modio': 'mod.io görünen adı (birebir)',
+  'settings.modioKey': 'mod.io API anahtarı',
+  'settings.modioPath': 'mod.io API adresi (isteğe bağlı)',
+  'settings.modioHelp': 'Ücretsiz anahtarı mod.io/me/access adresinden al. O sayfa kendi API adresini gösteriyorsa (https://u-….modapi.io/v1) buraya yapıştır.',
+  'error.NO_MODIO_KEY': 'Bunun için mod.io API anahtarı gerekiyor. Ayarlar\'dan ekle.',
 };
 
 if (typeof module !== 'undefined' && module.exports) {

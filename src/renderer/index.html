@@ -49,6 +49,15 @@
       <button type="button" id="save-steam-key"></button>
     </div>
     <p id="steam-help" class="help"></p>
+    <label for="modio-key" id="modio-key-label"></label>
+    <div class="row">
+      <input id="modio-key" type="password" autocomplete="off" spellcheck="false">
+    </div>
+    <label for="modio-path" id="modio-path-label"></label>
+    <div class="row">
+      <input id="modio-path" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.mod.io/v1">
+    </div>
+    <p id="modio-help" class="help"></p>
     <div class="settings-grid">
       <label for="theme-select" id="theme-label"></label>
       <select id="theme-select"></select>
@@ -79,8 +88,15 @@
       <select id="creator-source">
         <option value="modrinth">Modrinth</option>
         <option value="curseforge">CurseForge</option>
-        <option value="steam">Steam</option>
-          <option value="thunderstore">Thunderstore</option>
+        <option value="steam">Steam Workshop</option>
+        <option value="thunderstore">Thunderstore</option>
+        <option value="hangar">Hangar</option>
+        <option value="spiget">SpigotMC</option>
+        <option value="nexus">Nexus Mods</option>
+        <option value="modio">mod.io</option>
+        <option value="factorio">Factorio</option>
+        <option value="vintagestory">Vintage Story</option>
+        <option value="github">GitHub</option>
       </select>
       <button type="submit" id="creator-search-btn" class="primary"></button>
       <button type="button" id="creator-seen-btn"></button>
@@ -100,10 +116,17 @@
       <option value="modpack"></option>
     </select>
     <select id="source-select" aria-label="Source">
-      <option value="modrinth">Modrinth</option>
-      <option value="curseforge">CurseForge</option>
-      <option value="steam">Steam Workshop</option>
+        <option value="modrinth">Modrinth</option>
+        <option value="curseforge">CurseForge</option>
+        <option value="steam">Steam Workshop</option>
         <option value="thunderstore">Thunderstore</option>
+        <option value="hangar">Hangar</option>
+        <option value="spiget">SpigotMC</option>
+        <option value="nexus">Nexus Mods</option>
+        <option value="modio">mod.io</option>
+        <option value="factorio">Factorio</option>
+        <option value="vintagestory">Vintage Story</option>
+        <option value="github">GitHub</option>
     </select>
     <select id="sort-select" aria-label="Sort"></select>
     <button type="submit" id="search-btn" class="primary"></button>

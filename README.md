@@ -22,6 +22,19 @@ Workshop (by name, store link or Workshop link), any game on Thunderstore (no ke
 CurseForge key, CurseForge's games. Each
 added game gets its own tab, lists and creators. Installing mods stays a Minecraft feature.
 
+## Mod sources
+
+| Source | Where | Needs |
+|---|---|---|
+| Modrinth, CurseForge | Minecraft (CurseForge also other games) | CurseForge: a key |
+| Hangar, SpigotMC | Minecraft server plugins | nothing |
+| Steam Workshop | Steam games | a key only for name search |
+| Thunderstore, Factorio, Vintage Story, Nexus Mods | added games | nothing |
+| mod.io | added games | a free key from mod.io/me/access |
+| GitHub releases | every game | nothing, but GitHub limits requests per hour |
+
+Paste a repository address to follow a GitHub mod. Only Modrinth and CurseForge files can be installed.
+
 ## Following creators
 
 The **Creators** view of each game tab lists the people you follow and their projects, marked

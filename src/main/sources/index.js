@@ -3,7 +3,7 @@
 const modrinth = require('./modrinth');
 const curseforge = require('./curseforge');
 const steam = require('./steam');
-const thunderstore = require('./thunderstore');
+const extra = require('./extra');
 const { makeError } = require('./errors');
 
 /**
@@ -62,7 +62,7 @@ async function getLatest(source, projectId, settings, fetchFn) {
  */
 async function getInfo(source, projectId, settings, fetchFn, known, kind) {
   if (source === 'steam') return steam.getInfo(projectId, kind, fetchFn, known);
-  if (source === 'thunderstore') return thunderstore.getInfo(projectId, fetchFn);
+  if (extra[source]) return extra[source].getInfo(projectId, settings, fetchFn);
   if (source === 'modrinth') return modrinth.getInfo(projectId, fetchFn, known);
   if (source === 'curseforge') return curseforge.getInfo(projectId, settings && settings.curseforgeApiKey, fetchFn);
   return unknownSource(source);
@@ -78,7 +78,7 @@ async function getInfo(source, projectId, settings, fetchFn, known, kind) {
  */
 async function getChangelog(source, projectId, releaseId, settings, fetchFn) {
   if (source === 'modrinth') return modrinth.getChangelog(releaseId, fetchFn);
-  if (source === 'thunderstore') return thunderstore.getChangelog(projectId, releaseId, fetchFn);
+  if (extra[source]) return extra[source].getChangelog(projectId, releaseId, settings, fetchFn);
   if (source === 'curseforge') return curseforge.getChangelog(projectId, releaseId, settings && settings.curseforgeApiKey, fetchFn);
   return unknownSource(source);
 }
@@ -93,7 +93,7 @@ async function getChangelog(source, projectId, releaseId, settings, fetchFn) {
 async function getProjects(source, ids, settings, fetchFn) {
   if (ids.length === 0) return [];
   if (source === 'modrinth') return modrinth.getProjects(ids, fetchFn);
-  if (source === 'thunderstore') return thunderstore.getProjects(ids, fetchFn);
+  if (extra[source]) return extra[source].getProjects(ids, settings, fetchFn);
   if (source === 'curseforge') return curseforge.getProjects(ids, settings && settings.curseforgeApiKey, fetchFn);
   return unknownSource(source);
 }

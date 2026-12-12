@@ -4,25 +4,34 @@
 // data.games). Each list belongs to one; `home` is that game's permanent list.
 (function (root) {
   const GAMES = Object.freeze([
-    { id: 'minecraft', home: 'main', name: 'Minecraft', sources: ['modrinth', 'curseforge'], curseforgeId: 432 },
+    { id: 'minecraft', home: 'main', name: 'Minecraft', sources: ['modrinth', 'curseforge', 'hangar', 'spiget'], curseforgeId: 432 },
     { id: 'terraria', home: 'terraria', name: 'Terraria', sources: ['steam'], steamAppId: 1281930 }, // tModLoader
     { id: 'zomboid', home: 'zomboid', name: 'Project Zomboid', sources: ['steam'], steamAppId: 108600 },
   ]);
   const MAX_ADDED = 30;
-  const PREFIX = { steam: 'steam', curseforge: 'cf', thunderstore: 'ts' };
-  const REF_KEY = { steam: 'steamAppId', curseforge: 'curseforgeId', thunderstore: 'community' };
+  const PREFIX = {
+    steam: 'steam', curseforge: 'cf', thunderstore: 'ts', factorio: 'fa', vintagestory: 'vs', nexus: 'nx', modio: 'mio',
+  };
+  const REF_KEY = {
+    steam: 'steamAppId', curseforge: 'curseforgeId', thunderstore: 'community',
+    factorio: 'factorio', vintagestory: 'vintagestory', nexus: 'nexusDomain', modio: 'modioId',
+  };
+  // Sources whose references are names; Factorio and Vintage Story have only one game.
+  const NAMED = {
+    thunderstore: /^[a-z0-9-]{1,37}$/, factorio: /^factorio$/, vintagestory: /^vintagestory$/, nexus: /^[a-z0-9]{1,50}$/,
+  };
 
-  // Steam and CurseForge number their games; Thunderstore names them ("valheim").
+  // Steam, CurseForge and mod.io number their games; the others name them ("valheim").
   function cleanRef(source, ref) {
-    if (source === 'thunderstore') return typeof ref === 'string' && /^[a-z0-9-]{1,37}$/.test(ref) ? ref : null;
+    if (NAMED[source]) return typeof ref === 'string' && NAMED[source].test(ref) ? ref : null;
     const id = Number(ref);
     return Number.isInteger(id) && id > 0 && id <= 1e10 ? id : null;
   }
 
   /**
    * An added game from its parts, or null when they are unusable or name a built-in one.
-   * @param {string} source 'steam' | 'curseforge' | 'thunderstore'
-   * @param {number|string} ref the Steam app id, CurseForge game id or Thunderstore community
+   * @param {string} source a key of PREFIX
+   * @param {number|string} ref how that source identifies the game
    * @param {string} name
    */
   function makeGame(source, ref, name) {
@@ -47,9 +56,11 @@
   }
 
   const allGames = (added) => [...GAMES, ...(added || [])];
+  // GitHub releases can be followed in every game.
+  const sourcesOf = (game) => [...game.sources, 'github'];
   const gameById = (id, added) => allGames(added).find((g) => g.id === id) || GAMES[0];
   const gameOfList = (data, listId) => gameById((data.lists.find((l) => l.id === listId) || {}).game, data.games);
-  const api = { GAMES, MAX_ADDED, makeGame, cleanGames, allGames, gameById, gameOfList };
+  const api = { GAMES, MAX_ADDED, makeGame, cleanGames, allGames, sourcesOf, gameById, gameOfList };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.games = api;
