@@ -32,9 +32,9 @@ function unknownSource(source) {
  * @param {number} [limit] results per page
  * @returns {Promise<SearchResult[]>}
  */
-async function search(source, query, kind, settings, fetchFn, sort = 'relevance', offset = 0, limit = undefined) {
+async function search(source, query, kind, settings, fetchFn, sort = 'relevance', offset = 0, limit = undefined, gameId = undefined) {
   if (source === 'modrinth') return modrinth.search(query, kind, fetchFn, sort, offset, limit);
-  if (source === 'curseforge') return curseforge.search(query, kind, settings && settings.curseforgeApiKey, fetchFn, sort, offset, limit);
+  if (source === 'curseforge') return curseforge.search(query, kind, settings && settings.curseforgeApiKey, fetchFn, sort, offset, limit, gameId);
   return unknownSource(source);
 }
 

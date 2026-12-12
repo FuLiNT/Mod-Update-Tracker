@@ -2,18 +2,18 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { GAMES, gameById } = require('../shared/games');
+const { gameById, allGames, cleanGames } = require('../shared/games');
 
 // Written encrypted when a codec is available, as <name>Enc.
 const SECRETS = ['curseforgeApiKey', 'steamApiKey'];
-const homeLists = () => GAMES.map((g) => ({ id: g.home, name: '', game: g.id }));
+const homeLists = (added) => allGames(added).map((g) => ({ id: g.home, name: '', game: g.id }));
 
 function defaultData() {
   return {
     settings: {
       language: 'en', curseforgeApiKey: '', steamApiKey: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true, ambient: true, glass: true, ageDots: true, charts: true, stagger: true, countUp: true, topButton: true, accent: 'game', toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal',
     },
-    lists: homeLists(),
+    lists: homeLists(), games: [],
     activeList: 'main',
     lastList: {},
     entries: [],
@@ -57,12 +57,14 @@ function mergeWithDefaults(loaded) {
     ? loaded.lists.filter((l) => l && typeof l.id === 'string')
     : [];
   // Every game keeps its home list; lists from before there were games are Minecraft's.
-  const home = homeLists().map((h) => ({ ...h, ...saved.find((l) => l.id === h.id), game: h.game }));
-  const others = saved.filter((l) => !home.some((h) => h.id === l.id)).map((l) => ({ ...l, game: gameById(l.game).id }));
+  const games = cleanGames(loaded.games);
+  const home = homeLists(games).map((h) => ({ ...h, ...saved.find((l) => l.id === h.id), game: h.game }));
+  const others = saved.filter((l) => !home.some((h) => h.id === l.id)).map((l) => ({ ...l, game: gameById(l.game, games).id }));
   const lists = [...home, ...others];
   return {
     settings: { ...defaults.settings, ...settings },
     lists,
+    games,
     activeList: lists.some((l) => l.id === loaded.activeList) ? loaded.activeList : 'main',
     lastList: loaded.lastList && typeof loaded.lastList === 'object' ? loaded.lastList : {},
     entries: Array.isArray(loaded.entries) ? loaded.entries.map(normalizeEntry) : defaults.entries,

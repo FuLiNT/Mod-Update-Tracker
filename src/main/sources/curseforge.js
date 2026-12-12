@@ -65,13 +65,15 @@ async function getJson(url, apiKey, fetchFn, init = {}) {
  * @param {number} [offset] number of results to skip (paging)
  * @returns {Promise<SearchResult[]>}
  */
-async function search(query, kind, apiKey, fetchFn, sort = 'relevance', offset = 0, limit = SEARCH_LIMIT) {
+async function search(query, kind, apiKey, fetchFn, sort = 'relevance', offset = 0, limit = SEARCH_LIMIT, gameId = MINECRAFT_GAME_ID) {
   const text = typeof query === 'string' ? query.trim() : '';
   const sortField = SORT_FIELD[sort];
   if (text === '' && !sortField) return [];
   const key = requireKey(apiKey);
+  // Classes are a Minecraft split; other games are searched whole.
   const classId = kind === 'modpack' ? CLASS_ID_MODPACKS : CLASS_ID_MODS;
-  let url = `${BASE}/mods/search?gameId=${MINECRAFT_GAME_ID}&classId=${classId}&pageSize=${limit}&index=${offset}`;
+  const inClass = gameId === MINECRAFT_GAME_ID ? `&classId=${classId}` : '';
+  let url = `${BASE}/mods/search?gameId=${gameId}${inClass}&pageSize=${limit}&index=${offset}`;
   if (text) url += `&searchFilter=${encodeURIComponent(text)}`;
   if (sortField) url += `&sortField=${sortField}&sortOrder=desc`;
   const body = await getJson(url, key, fetchFn);
@@ -280,10 +282,10 @@ async function getAuthors(projectId, apiKey, fetchFn) {
  * Authors whose name contains the text. CurseForge has no search for people, so they are
  * picked out of the mods its text search returns.
  */
-async function findAuthors(name, apiKey, fetchFn) {
+async function findAuthors(name, apiKey, fetchFn, gameId = MINECRAFT_GAME_ID) {
   const text = String(name || '').trim().toLowerCase();
   if (!text) return [];
-  const params = new URLSearchParams({ gameId: '432', searchFilter: text, sortField: '6', sortOrder: 'desc', pageSize: '50' });
+  const params = new URLSearchParams({ gameId: String(gameId), searchFilter: text, sortField: '6', sortOrder: 'desc', pageSize: '50' });
   const body = await getJson(`${BASE}/mods/search?${params}`, apiKey, fetchFn);
   const found = new Map();
   for (const mod of (body && body.data) || []) {
@@ -295,11 +297,11 @@ async function findAuthors(name, apiKey, fetchFn) {
 }
 
 /** An author's mods and modpacks, most recently updated first. */
-async function getAuthorMods(authorId, apiKey, fetchFn, limit) {
-  const params = new URLSearchParams({ gameId: '432', authorId, sortField: '3', sortOrder: 'desc', pageSize: String(limit) });
+async function getAuthorMods(authorId, apiKey, fetchFn, limit, gameId = MINECRAFT_GAME_ID) {
+  const params = new URLSearchParams({ gameId: String(gameId), authorId, sortField: '3', sortOrder: 'desc', pageSize: String(limit) });
   const body = await getJson(`${BASE}/mods/search?${params}`, apiKey, fetchFn);
   return ((body && body.data) || [])
-    .filter((m) => m.classId === MOD_CLASS || m.classId === PACK_CLASS)
+    .filter((m) => gameId !== MINECRAFT_GAME_ID || m.classId === MOD_CLASS || m.classId === PACK_CLASS)
     .map((m) => ({
       projectId: String(m.id),
       name: m.name,

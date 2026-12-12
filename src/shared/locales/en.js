@@ -258,6 +258,21 @@ const en = {
   'palette.kind.list': 'List',
   'palette.kind.action': 'Action',
   'palette.kind.mod': 'Mod',
+  'addGame.title': 'Add game',
+  'addGame.placeholder': 'Game name, or a Steam store / Workshop link...',
+  'addGame.help': 'Steam games with a Workshop can always be added. CurseForge games also show up when a CurseForge key is set in Settings.',
+  'addGame.searching': 'Searching...',
+  'addGame.none': 'No game with mod support found.',
+  'addGame.add': 'Add',
+  'addGame.added': 'Games you added',
+  'addGame.remove': 'Remove',
+  'addGame.confirmRemove': 'Remove {name}? Its lists, tracked mods and followed creators are deleted.',
+  'error.TOO_MANY_GAMES': 'You can add at most 30 games.',
+  'cf.search.placeholder': 'Search mods...',
+  'cf.column.minecraft': 'Game version',
+  'cf.filter.allVersions': 'All game versions',
+  'cf.filter.version': 'Game version',
+  'cf.empty.list': 'You are not tracking anything yet. Search to add a mod.',
 };
 
 if (typeof module !== 'undefined' && module.exports) {

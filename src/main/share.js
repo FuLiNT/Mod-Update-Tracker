@@ -2,7 +2,7 @@
 
 const FORMAT = 'mod-update-tracker/list';
 const MAX_ITEMS = 1000;
-const { gameById } = require('../shared/games');
+const { allGames } = require('../shared/games');
 
 /**
  * Serialise a list for sharing or backup. Settings (and the API key) are never included.
@@ -27,7 +27,7 @@ function serializeList(name, entries, game = 'minecraft') {
  * @param {string} text
  * @returns {{name: string, game: string, items: object[]}|null}
  */
-function parseList(text) {
+function parseList(text, added) {
   let doc;
   try {
     doc = JSON.parse(String(text).replace(/^\uFEFF/, ''));
@@ -35,7 +35,9 @@ function parseList(text) {
     return null;
   }
   if (!doc || doc.format !== FORMAT || !Array.isArray(doc.items)) return null;
-  const game = gameById(doc.game); // files from before games are Minecraft's
+  // Files from before games are Minecraft's; a game that is not there cannot be imported into.
+  const game = allGames(added).find((g) => g.id === (doc.game || 'minecraft'));
+  if (!game) return { name: '', game: String(doc.game), items: [] };
   const items = [];
   for (const it of doc.items.slice(0, MAX_ITEMS)) {
     if (!it || !game.sources.includes(it.source)) continue;

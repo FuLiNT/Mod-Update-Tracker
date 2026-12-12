@@ -76,15 +76,15 @@ test('getDetails asks for at most 100 ids per request', async () => {
 });
 
 test('lookup: a mod, a collection, and an item of the other game', async () => {
-  assert.equal((await steam.lookup('1000001', 'terraria', fakeSteam())).kind, 'mod');
-  assert.equal((await steam.lookup('2000000', 'terraria', fakeSteam())).kind, 'modpack');
-  await assert.rejects(steam.lookup('3000000', 'terraria', fakeSteam()), { code: 'WRONG_GAME' });
+  assert.equal((await steam.lookup('1000001', 1281930, fakeSteam())).kind, 'mod');
+  assert.equal((await steam.lookup('2000000', 1281930, fakeSteam())).kind, 'modpack');
+  await assert.rejects(steam.lookup('3000000', 1281930, fakeSteam()), { code: 'WRONG_GAME' });
 });
 
 test('search needs a key and sends the app id and kind', async () => {
-  await assert.rejects(steam.search('x', 'mod', 'terraria', '', fakeSteam()), { code: 'NO_STEAM_KEY' });
+  await assert.rejects(steam.search('x', 'mod', 1281930, '', fakeSteam()), { code: 'NO_STEAM_KEY' });
   const log = [];
-  const hits = await steam.search('calamity', 'modpack', 'terraria', 'K', fakeSteam(log), 'relevance', 40, 20);
+  const hits = await steam.search('calamity', 'modpack', 1281930, 'K', fakeSteam(log), 'relevance', 40, 20);
   const url = new URL(log[0].url);
   assert.equal(url.searchParams.get('appid'), String(T));
   assert.equal(url.searchParams.get('search_text'), 'calamity');

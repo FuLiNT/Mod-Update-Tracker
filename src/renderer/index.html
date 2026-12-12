@@ -22,9 +22,6 @@
   </header>
 
   <nav class="tabs game-tabs" id="game-tabs" role="group">
-    <button type="button" class="tab" data-game="minecraft">Minecraft</button>
-    <button type="button" class="tab" data-game="terraria">Terraria</button>
-    <button type="button" class="tab" data-game="zomboid">Project Zomboid</button>
   </nav>
 
   <nav class="tabs" id="view-tabs" role="group">
@@ -35,6 +32,8 @@
   </div>
 
   <div id="content">
+
+  <section id="addgame-panel" class="panel" hidden></section>
 
   <section id="settings-panel" class="panel" hidden>
     <h2 id="settings-title"></h2>
@@ -188,6 +187,7 @@
   <script src="../shared/games.js"></script>
   <script src="details.js"></script>
   <script src="palette.js"></script>
+  <script src="addgame.js"></script>
   <script src="activity.js"></script>
   <script src="creators.js"></script>
   <script src="renderer.js"></script>

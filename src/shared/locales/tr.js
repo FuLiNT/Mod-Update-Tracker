@@ -258,6 +258,21 @@ const tr = {
   'palette.kind.list': 'Liste',
   'palette.kind.action': 'Eylem',
   'palette.kind.mod': 'Mod',
+  'addGame.title': 'Oyun ekle',
+  'addGame.placeholder': 'Oyun adı ya da Steam mağaza / Workshop linki...',
+  'addGame.help': 'Workshop\'u olan Steam oyunları her zaman eklenebilir. CurseForge oyunları, Ayarlar\'da CurseForge anahtarı varsa listelenir.',
+  'addGame.searching': 'Aranıyor...',
+  'addGame.none': 'Mod desteği olan oyun bulunamadı.',
+  'addGame.add': 'Ekle',
+  'addGame.added': 'Eklediğin oyunlar',
+  'addGame.remove': 'Kaldır',
+  'addGame.confirmRemove': '{name} kaldırılsın mı? Listeleri, takip edilen modları ve yapımcıları silinir.',
+  'error.TOO_MANY_GAMES': 'En fazla 30 oyun eklenebilir.',
+  'cf.search.placeholder': 'Mod ara...',
+  'cf.column.minecraft': 'Oyun sürümü',
+  'cf.filter.allVersions': 'Tüm oyun sürümleri',
+  'cf.filter.version': 'Oyun sürümü',
+  'cf.empty.list': 'Henüz bir şey takip etmiyorsun. Mod eklemek için ara.',
 };
 
 if (typeof module !== 'undefined' && module.exports) {

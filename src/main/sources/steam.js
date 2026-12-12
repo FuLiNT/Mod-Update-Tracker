@@ -4,7 +4,6 @@
 const { makeError, codeForStatus } = require('./errors');
 
 const API = 'https://api.steampowered.com';
-const APPS = { terraria: 1281930, zomboid: 108600 }; // tModLoader, Project Zomboid
 const BATCH = 100;
 // EPublishedFileQueryType: 12 text search, 9 total subscriptions, 3 trend, 21 last updated.
 const QUERY_TYPE = { relevance: 12, downloads: 9, popular: 3, updated: 21 };
@@ -126,13 +125,13 @@ const appsOf = (d) => [Number(d.consumer_app_id), Number(d.creator_app_id)];
 /**
  * A pasted item as a search result, checked against the game of the open tab.
  * @param {string} id
- * @param {string} game
+ * @param {number} appId the game's Steam app
  * @param {Function} fetchFn
  */
-async function lookup(id, game, fetchFn) {
+async function lookup(id, appId, fetchFn) {
   const details = (await getDetails([id], fetchFn)).get(id);
   if (!details) throw makeError('NOT_FOUND');
-  if (!appsOf(details).includes(APPS[game])) throw makeError('WRONG_GAME');
+  if (!appsOf(details).includes(appId)) throw makeError('WRONG_GAME');
   const children = await getChildren(id, fetchFn);
   return toResult(details, children.length ? 'modpack' : 'mod');
 }
@@ -152,14 +151,14 @@ async function getContents(id, fetchFn) {
 /**
  * Search the Workshop by name (needs a Steam Web API key).
  */
-async function search(query, kind, game, apiKey, fetchFn, sort = 'relevance', offset = 0, limit = 20) {
+async function search(query, kind, appId, apiKey, fetchFn, sort = 'relevance', offset = 0, limit = 20) {
   const text = String(query || '').trim();
   if (text === '' && sort === 'relevance') return [];
   const key = String(apiKey || '').trim();
   if (!key) throw makeError('NO_STEAM_KEY');
   const params = new URLSearchParams({
     key,
-    appid: String(APPS[game]),
+    appid: String(appId),
     query_type: String(QUERY_TYPE[text && sort === 'relevance' ? 'relevance' : sort] || QUERY_TYPE.downloads),
     filetype: kind === 'modpack' ? '1' : '0',
     page: String(Math.floor(offset / limit) + 1),
@@ -215,12 +214,12 @@ async function findProfile(query, apiKey, fetchFn) {
 }
 
 /** A user's mods and collections for one game. */
-async function getUserFiles(steamId, game, apiKey, fetchFn, limit) {
+async function getUserFiles(steamId, appId, apiKey, fetchFn, limit) {
   const key = requireKey(apiKey);
   const files = [];
   for (const [filetype, kind] of [['0', 'mod'], ['1', 'modpack']]) {
     const params = new URLSearchParams({
-      key, steamid: steamId, appid: String(APPS[game]), filetype, page: '1', numperpage: String(limit), sortmethod: 'lastupdated',
+      key, steamid: steamId, appid: String(appId), filetype, page: '1', numperpage: String(limit), sortmethod: 'lastupdated',
     });
     const body = await request(`${API}/IPublishedFileService/GetUserFiles/v1/?${params}`, fetchFn);
     const list = body && body.response && body.response.publishedfiledetails;
@@ -237,5 +236,5 @@ async function getUserFiles(steamId, game, apiKey, fetchFn, limit) {
 }
 
 module.exports = {
-  APPS, parseWorkshopId, getDetails, getInfo, getContents, lookup, search, getCreator, findProfile, getUserFiles,
+  parseWorkshopId, getDetails, getInfo, getContents, lookup, search, getCreator, findProfile, getUserFiles,
 };

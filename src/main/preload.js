@@ -39,5 +39,8 @@ contextBridge.exposeInMainWorld('api', {
   unfollowCreator: (id) => ipcRenderer.invoke('tracker:unfollowCreator', id),
   exportBackup: () => ipcRenderer.invoke('tracker:exportBackup'),
   importBackup: () => ipcRenderer.invoke('tracker:importBackup'),
+  findGames: (query) => ipcRenderer.invoke('tracker:findGames', query),
+  addGame: (game) => ipcRenderer.invoke('tracker:addGame', game),
+  removeGame: (id) => ipcRenderer.invoke('tracker:removeGame', id),
   onChanged: (callback) => ipcRenderer.on('tracker:changed', () => callback()),
 });

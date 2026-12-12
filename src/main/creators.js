@@ -4,6 +4,7 @@
 const modrinth = require('./sources/modrinth');
 const curseforge = require('./sources/curseforge');
 const steam = require('./sources/steam');
+const { gameById } = require('../shared/games');
 
 const LIMIT = 50; // most recently updated projects kept per creator
 
@@ -21,19 +22,20 @@ async function ofProject(source, projectId, settings, fetchFn) {
 }
 
 /** Creators matching a name, as far as each source can search for people. */
-async function search(source, query, settings, fetchFn) {
+async function search(source, query, settings, fetchFn, game = gameById('minecraft')) {
   if (source === 'modrinth') return modrinth.findUser(query, fetchFn);
-  if (source === 'curseforge') return curseforge.findAuthors(query, settings.curseforgeApiKey, fetchFn);
+  if (source === 'curseforge') return curseforge.findAuthors(query, settings.curseforgeApiKey, fetchFn, game.curseforgeId);
   return steam.findProfile(query, settings.steamApiKey, fetchFn);
 }
 
 /** A creator's projects in one game, most recently updated first. */
-async function projectsOf(creator, settings, fetchFn) {
-  const { source, creatorId, game } = creator;
+async function projectsOf(creator, settings, fetchFn, added) {
+  const { source, creatorId } = creator;
+  const game = gameById(creator.game, added);
   let projects;
   if (source === 'modrinth') projects = await modrinth.getUserProjects(creatorId, fetchFn, LIMIT);
-  else if (source === 'curseforge') projects = await curseforge.getAuthorMods(creatorId, settings.curseforgeApiKey, fetchFn, LIMIT);
-  else projects = await steam.getUserFiles(creatorId, game, settings.steamApiKey, fetchFn, LIMIT);
+  else if (source === 'curseforge') projects = await curseforge.getAuthorMods(creatorId, settings.curseforgeApiKey, fetchFn, LIMIT, game.curseforgeId);
+  else projects = await steam.getUserFiles(creatorId, game.steamAppId, settings.steamApiKey, fetchFn, LIMIT);
   return projects.sort(byUpdate).slice(0, LIMIT);
 }
 
@@ -62,11 +64,11 @@ function diffProjects(previous, fresh, since) {
  * Look at every followed creator, one at a time to stay within rate limits. A failure
  * keeps what was known and records the error.
  */
-async function refresh(list, settings, fetchFn, now) {
+async function refresh(list, settings, fetchFn, now, added) {
   const results = [];
   for (const creator of list) {
     try {
-      const projects = await projectsOf(creator, settings, fetchFn);
+      const projects = await projectsOf(creator, settings, fetchFn, added);
       results.push({ ...creator, projects: diffProjects(creator.projects, projects, creator.checkedAt), checkedAt: now.toISOString(), error: null });
     } catch (err) {
       results.push({ ...creator, error: (err && err.code) || 'UNKNOWN' });

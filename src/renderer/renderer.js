@@ -7,7 +7,7 @@
     releaseForVersion, collectVersions, channelCounts, supports, availableUpdate, compareVersions, shortVersion, isStale,
   } = globalThis.ModTrackerInsights;
 
-  const { gameOfList } = globalThis.games;
+  const { gameOfList, allGames } = globalThis.games;
   const SOURCE_NAMES = { modrinth: 'Modrinth', curseforge: 'CurseForge', steam: 'Steam Workshop' };
   const SORT_KEYS = ['name', 'lastUpdate', 'version', 'minecraft', 'downloads'];
   const LOADERS = [['forge', 'Forge'], ['fabric', 'Fabric'], ['neoforge', 'NeoForge'], ['quilt', 'Quilt']];
@@ -65,6 +65,7 @@
     apiKeyLabel: $('api-key-label'),
     apiKey: $('api-key'),
     gameTabs: $('game-tabs'),
+    addGamePanel: $('addgame-panel'),
     viewTabs: $('view-tabs'),
     listsView: $('lists-view'),
     creatorsView: $('creators-view'),
@@ -152,11 +153,15 @@
   const lang = () => state.data.settings.language;
   const game = () => gameOfList(state.data, state.data.activeList);
   const onSteam = () => game().sources.includes('steam');
-  // On a Steam tab a `steam.<key>` text, when there is one, replaces the Minecraft wording.
+  const notMinecraft = () => game().id !== 'minecraft';
+  // A CurseForge game other than Minecraft: mods only, no loaders or modpacks.
+  const otherCurseForge = () => notMinecraft() && !onSteam();
+  // Elsewhere a `steam.<key>` or `cf.<key>` text, when there is one, replaces the Minecraft wording.
   const t = (key, params) => {
-    if (onSteam()) {
-      const own = translate(lang(), `steam.${key}`, params);
-      if (own !== `steam.${key}`) return own;
+    const prefix = onSteam() ? 'steam' : otherCurseForge() ? 'cf' : null;
+    if (prefix) {
+      const own = translate(lang(), `${prefix}.${key}`, params);
+      if (own !== `${prefix}.${key}`) return own;
     }
     return translate(lang(), key, params);
   };
@@ -301,6 +306,80 @@
     document.documentElement.dataset.theme = palette === 'light' || palette === 'sepia' ? 'light' : 'dark';
   }
 
+  // One tab per game, built in and added, then the button that opens the panel.
+  function renderGameTabs() {
+    const games = allGames(state.data.games);
+    el.gameTabs.textContent = '';
+    for (const g of games) {
+      const active = g.id === game().id;
+      const btn = h('button', active ? 'tab active' : 'tab', g.name);
+      btn.type = 'button';
+      btn.dataset.game = g.id;
+      btn.setAttribute('aria-pressed', String(active));
+      btn.addEventListener('click', () => onGame(g.id));
+      el.gameTabs.appendChild(btn);
+    }
+    const add = h('button', 'add-game', `+ ${t('addGame.title')}`);
+    add.type = 'button';
+    add.setAttribute('aria-expanded', String(!el.addGamePanel.hidden));
+    add.addEventListener('click', () => {
+      el.addGamePanel.hidden = !el.addGamePanel.hidden;
+      add.setAttribute('aria-expanded', String(!el.addGamePanel.hidden));
+      renderAddGame();
+      if (!el.addGamePanel.hidden) globalThis.ModTrackerAddGame.focus();
+    });
+    el.gameTabs.appendChild(add);
+    if (!el.addGamePanel.hidden) renderAddGame();
+  }
+
+  function renderAddGame() {
+    if (el.addGamePanel.hidden) return;
+    globalThis.ModTrackerAddGame.view(detailsUi, el.addGamePanel);
+  }
+
+  async function onAddGame(found) {
+    try {
+      const res = await window.api.addGame({ source: found.source, ref: found.ref, name: found.name });
+      if (res.error) {
+        showStatus(errorText(res.error));
+        renderAddGame();
+        return;
+      }
+      el.addGamePanel.hidden = true;
+      resetForGame();
+      applyData(res.data);
+    } catch (err) {
+      showFailure();
+    }
+  }
+
+  function onRemoveGame(g) {
+    if (!window.confirm(t('addGame.confirmRemove', { name: g.name }))) {
+      renderAddGame();
+      return Promise.resolve();
+    }
+    resetForGame();
+    return runListAction(() => window.api.removeGame(g.id));
+  }
+
+  // Drops what was on screen for the game being left.
+  function resetForGame() {
+    state.searchSeq += 1;
+    state.results = null;
+    state.page = null;
+    state.versionFilter = '';
+    state.loaderFilter = '';
+    state.filter = 'all';
+    state.expanded.clear();
+    el.searchInput.value = '';
+    el.newListForm.hidden = true;
+    el.creatorInput.value = '';
+    el.nameFilter.value = '';
+    state.nameFilter = '';
+    state.found = null;
+    state.foundSeq += 1;
+  }
+
   function renderStatic() {
     document.documentElement.lang = lang();
     applyTheme();
@@ -313,18 +392,18 @@
     el.steamHelp.textContent = t('settings.steamHelp');
     el.saveSteamKey.textContent = t('settings.save');
     el.gameTabs.setAttribute('aria-label', t('game.label'));
-    for (const btn of el.gameTabs.querySelectorAll('.tab')) {
-      const active = btn.dataset.game === game().id;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-pressed', String(active));
-    }
+    renderGameTabs();
     for (const option of el.sourceSelect.options) {
       option.hidden = !game().sources.includes(option.value);
       option.disabled = option.hidden;
     }
     if (!game().sources.includes(el.sourceSelect.value)) el.sourceSelect.value = game().sources[0];
     el.sourceSelect.hidden = game().sources.length === 1;
-    el.loaderSelect.hidden = onSteam();
+    el.loaderSelect.hidden = notMinecraft();
+    el.kindSelect.options[1].hidden = otherCurseForge();
+    el.kindSelect.options[1].disabled = otherCurseForge();
+    if (otherCurseForge()) el.kindSelect.value = 'mod';
+    el.tabs.hidden = otherCurseForge();
     el.settingsHelp.textContent = t('settings.curseforgeHelp');
     el.saveSettings.textContent = t('settings.save');
     el.themeLabel.textContent = t('settings.theme');
@@ -374,6 +453,7 @@
     el.newListName.placeholder = t('list.name');
     el.deleteListBtn.textContent = t('list.delete');
     el.importModsBtn.textContent = t('action.importMods');
+    el.importModsBtn.hidden = otherCurseForge();
     el.importListBtn.textContent = t('action.importList');
     el.exportListBtn.textContent = t('action.exportList');
     el.markSeenBtn.textContent = t('action.markAllSeen');
@@ -560,6 +640,8 @@
     errorText,
     trackedKeys,
     settings: () => state.data.settings,
+    addGame: (found) => onAddGame(found),
+    removeGame: (g) => onRemoveGame(g),
     entries: () => listEntries(),
     rerender: () => {
       renderResults();
@@ -1369,28 +1451,13 @@
   // Another game: its own list, and nothing left over from the one before.
   function onGame(id) {
     if (id === game().id) return Promise.resolve();
-    state.searchSeq += 1;
-    state.results = null;
-    state.page = null;
-    state.versionFilter = '';
-    state.loaderFilter = '';
-    state.expanded.clear();
-    el.searchInput.value = '';
-    el.newListForm.hidden = true;
-    el.creatorInput.value = '';
-    el.nameFilter.value = '';
-    state.nameFilter = '';
-    state.found = null;
-    state.foundSeq += 1;
+    resetForGame();
     showStatus('');
     if (id !== 'minecraft' && state.sort.key === 'version') state.sort = { key: 'lastUpdate', dir: -1 };
     return runListAction(() => window.api.setGame(id));
   }
 
   function bind() {
-    for (const btn of el.gameTabs.querySelectorAll('.tab')) {
-      btn.addEventListener('click', () => onGame(btn.dataset.game));
-    }
     el.saveSteamKey.addEventListener('click', () => saveSettings());
     for (const btn of el.viewTabs.querySelectorAll('.tab')) {
       btn.addEventListener('click', () => {

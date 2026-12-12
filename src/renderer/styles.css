@@ -544,3 +544,13 @@ tr.found td { background: color-mix(in srgb, var(--accent) 28%, transparent); }
   tr.found td { transition: background 1s; }
 }
 @keyframes fade { from { opacity: 0; } }
+
+/* Added games. */
+#game-tabs { flex-wrap: wrap; }
+.add-game { border-style: dashed; color: var(--muted); }
+.game-results { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.game-result { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r); }
+.game-result .entry-name { flex: 1; min-width: 0; }
+#addgame-panel form { display: flex; gap: 8px; }
+#addgame-panel .grow { flex: 1; min-width: 0; }
+#addgame-panel p { margin: 8px 0 0; }

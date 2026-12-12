@@ -7,7 +7,8 @@ const { serializeList, parseList } = require('./share');
 const modrinth = require('./sources/modrinth');
 const curseforge = require('./sources/curseforge');
 const steam = require('./sources/steam');
-const { GAMES, gameById, gameOfList } = require('../shared/games');
+const { MAX_ADDED, makeGame, cleanGames, allGames, gameById, gameOfList } = require('../shared/games');
+const catalogue = require('./catalogue');
 const updater = require('./updater');
 const prismTools = require('./prism');
 const creators = require('./creators');
@@ -36,7 +37,6 @@ const LOOK_CHOICES = {
   accent: new Set(['game', 'green', 'blue', 'purple', 'orange', 'pink', 'red']),
 };
 const BACKUP_FORMAT = 'mod-update-tracker/backup';
-const SOURCE_GAMES = new Set(['minecraft', 'terraria', 'zomboid']);
 const MAX_BACKUP_ENTRIES = 5000;
 const NOTE_LIMIT = 1000;
 const CREATOR_ID = { modrinth: /^\w{1,64}$/, curseforge: /^\d{1,12}$/, steam: /^\d{17}$/ };
@@ -140,8 +140,8 @@ function createHandlers({
   // A Steam tab takes a pasted Workshop link as readily as a name.
   async function searchSteam(query, kind, game, settings, sort, offset, limit) {
     const id = steam.parseWorkshopId(query);
-    if (id) return offset ? [] : [await steam.lookup(id, game, fetchFn)];
-    return steam.search(query, kind, game, settings.steamApiKey, fetchFn, sort, offset, limit);
+    if (id) return offset ? [] : [await steam.lookup(id, game.steamAppId, fetchFn)];
+    return steam.search(query, kind, game.steamAppId, settings.steamApiKey, fetchFn, sort, offset, limit);
   }
 
   async function search(query, kind, source, sort, offset, limit) {
@@ -156,8 +156,8 @@ function createHandlers({
     try {
       const safeLimit = PAGE_SIZES.has(limit) ? limit : 20;
       const results = source === 'steam'
-        ? await searchSteam(query, safeKind, game.id, settings, safeSort, safeOffset, safeLimit)
-        : await sources.search(source, query, safeKind, settings, fetchFn, safeSort, safeOffset, safeLimit);
+        ? await searchSteam(query, safeKind, game, settings, safeSort, safeOffset, safeLimit)
+        : await sources.search(source, query, safeKind, settings, fetchFn, safeSort, safeOffset, safeLimit, game.curseforgeId);
       return { results };
     } catch (err) {
       return { error: (err && err.code) || 'UNKNOWN' };
@@ -203,7 +203,7 @@ function createHandlers({
     const snapshot = await withLock(async () => store.load());
     const stamp = now();
     const refreshed = await tracker.refreshAll(snapshot.entries, snapshot.settings, fetchFn, stamp);
-    const looked = new Map((await creators.refresh(snapshot.creators, snapshot.settings, fetchFn, stamp)).map((c) => [c.id, c]));
+    const looked = new Map((await creators.refresh(snapshot.creators, snapshot.settings, fetchFn, stamp, snapshot.games)).map((c) => [c.id, c]));
     return withLock(async () => {
       const data = store.load();
       return finish({
@@ -296,7 +296,7 @@ function createHandlers({
   function deleteList(id) {
     return withLock(async () => {
       const data = store.load();
-      if (GAMES.some((g) => g.home === id) || !data.lists.some((l) => l.id === id)) return sortedCopy(data);
+      if (allGames(data.games).some((g) => g.home === id) || !data.lists.some((l) => l.id === id)) return sortedCopy(data);
       const entries = data.entries
         .map((e) => leaveList(e, id))
         .filter((e) => e.lists.length > 0);
@@ -323,11 +323,56 @@ function createHandlers({
   function setGame(id) {
     return withLock(async () => {
       const data = store.load();
-      const game = gameById(id);
+      const game = gameById(id, data.games);
       if (game.id !== id || gameOfList(data, data.activeList).id === id) return sortedCopy(data);
       const last = data.lastList[id];
       const listId = data.lists.some((l) => l.id === last && l.game === id) ? last : game.home;
       return finish(activate(data, listId));
+    });
+  }
+
+  async function findGames(query) {
+    try {
+      return { games: await catalogue.findGames(query, store.load().settings, fetchFn) };
+    } catch (err) {
+      return { error: (err && err.code) || 'UNKNOWN' };
+    }
+  }
+
+  // Adds a game and opens its tab; a game already there is just opened.
+  function addGame(input) {
+    return withLock(async () => {
+      const data = store.load();
+      const { source, ref, name } = input && typeof input === 'object' ? input : {};
+      const game = makeGame(source, ref, name);
+      if (!game) return { error: 'UNKNOWN' };
+      if (data.games.some((g) => g.id === game.id)) return { data: finish(activate(data, game.home)) };
+      if (data.games.length >= MAX_ADDED) return { error: 'TOO_MANY_GAMES' };
+      const next = { ...data, games: [...data.games, game], lists: [...data.lists, { id: game.home, name: '', game: game.id }] };
+      return { data: finish(activate(next, game.home)) };
+    });
+  }
+
+  // Takes the game's lists, the entries that were only in them and its creators along.
+  function removeGame(id) {
+    return withLock(async () => {
+      const data = store.load();
+      if (!data.games.some((g) => g.id === id)) return sortedCopy(data);
+      const gone = data.lists.filter((l) => l.game === id).map((l) => l.id);
+      const entries = data.entries
+        .map((e) => gone.reduce(leaveList, e))
+        .filter((e) => e.lists.length > 0);
+      const lastList = { ...data.lastList };
+      delete lastList[id];
+      const next = {
+        ...data,
+        games: data.games.filter((g) => g.id !== id),
+        lists: data.lists.filter((l) => l.game !== id),
+        entries,
+        creators: data.creators.filter((c) => c.game !== id),
+        lastList,
+      };
+      return finish(gone.includes(data.activeList) ? activate(next, 'main') : next);
     });
   }
 
@@ -373,11 +418,12 @@ function createHandlers({
 
   // Everything but the settings and keys, so a backup can be shared or moved safely.
   async function exportBackup() {
-    const { lists, entries, creators, lastList } = store.load();
+    const { games, lists, entries, creators, lastList } = store.load();
     // Only what the user chose to track: no install folders, no fetched release data.
     return JSON.stringify({
       format: BACKUP_FORMAT,
       version: 1,
+      games,
       lists: lists.map(({ id, name, game }) => ({ id, name, game })),
       entries: entries.map((e) => ({ source: e.source, projectId: e.projectId, name: e.name, kind: e.kind, note: e.note || '', pinned: e.pinned === true, lists: e.lists })),
       creators: creators.map(({ game, source, creatorId, name, iconUrl }) => ({ game, source, creatorId, name, iconUrl })),
@@ -402,9 +448,15 @@ function createHandlers({
       if (rawEntries.length > MAX_BACKUP_ENTRIES) return { error: 'BAD_FILE' };
       // A backup is untrusted: everything is rebuilt from a whitelist, and release data
       // comes from the sources again, never from the file.
+      const data = store.load();
+      const games = [...data.games];
+      for (const game of cleanGames(doc.games)) {
+        if (games.length < MAX_ADDED && !games.some((g) => g.id === game.id)) games.push(game);
+      }
+      const gameIds = new Set(allGames(games).map((g) => g.id));
       const incoming = {
         lists: rawLists
-          .filter((l) => l && typeof l === 'object' && typeof l.id === 'string' && /^[\w-]{1,40}$/.test(l.id) && SOURCE_GAMES.has(l.game))
+          .filter((l) => l && typeof l === 'object' && typeof l.id === 'string' && /^[\w-]{1,40}$/.test(l.id) && gameIds.has(l.game))
           .map((l) => ({ id: l.id, name: text1(l.name, 100), game: l.game })),
         entries: [],
         creators: [],
@@ -416,7 +468,7 @@ function createHandlers({
         incoming.entries.push({ ...entry, note: text1(raw.note, 1000), pinned: raw.pinned === true, lists: raw.lists.filter((l) => typeof l === 'string').slice(0, 50) });
       }
       for (const raw of Array.isArray(doc.creators) ? doc.creators.slice(0, 500) : []) {
-        if (!raw || typeof raw !== 'object' || !SOURCE_GAMES.has(raw.game) || !CREATOR_ID[raw.source]) continue;
+        if (!raw || typeof raw !== 'object' || !gameIds.has(raw.game) || !CREATOR_ID[raw.source]) continue;
         const name = text1(raw.name, 100);
         if (!name || !CREATOR_ID[raw.source].test(String(raw.creatorId))) continue;
         incoming.creators.push({
@@ -425,8 +477,8 @@ function createHandlers({
           projects: [], checkedAt: null, error: null,
         });
       }
-      const data = store.load();
       const lists = [...data.lists];
+      for (const game of games) if (!lists.some((l) => l.id === game.home)) lists.push({ id: game.home, name: '', game: game.id });
       const idMap = new Map();
       for (const list of incoming.lists) {
         // The same list again, even under another id, is not added twice.
@@ -459,7 +511,7 @@ function createHandlers({
       }
       const known = new Set(data.creators.map((c) => c.id));
       const creatorsNew = incoming.creators.filter((c) => !known.has(c.id));
-      const saved = finish({ ...data, lists, entries: Array.from(entries.values()), creators: [...data.creators, ...creatorsNew] });
+      const saved = finish({ ...data, games, lists, entries: Array.from(entries.values()), creators: [...data.creators, ...creatorsNew] });
       return { data: saved, count: incoming.entries.length };
     });
   }
@@ -471,9 +523,9 @@ function createHandlers({
   }
 
   async function importList(text) {
-    const parsed = parseList(text);
-    if (!parsed) return { error: 'BAD_FILE' };
     const data = store.load();
+    const parsed = parseList(text, data.games);
+    if (!parsed) return { error: 'BAD_FILE' };
     if (parsed.game !== gameOfList(data, data.activeList).id) return { error: 'WRONG_GAME' };
     const items = parsed.items.map(({ source, projectId, name, kind, note }) => ({
       result: { source, projectId, name, kind, iconUrl: null },
@@ -541,7 +593,7 @@ function createHandlers({
       if (!game.sources.includes('steam')) return { error: 'UNKNOWN' };
       const details = await steam.getDetails(ids, fetchFn);
       const items = Array.from(details.values())
-        .filter((d) => [Number(d.consumer_app_id), Number(d.creator_app_id)].includes(steam.APPS[game.id]))
+        .filter((d) => [Number(d.consumer_app_id), Number(d.creator_app_id)].includes(game.steamAppId))
         .map((d) => ({
           result: { source: 'steam', projectId: String(d.publishedfileid), name: d.title, kind: 'mod', iconUrl: d.preview_url || null },
         }));
@@ -570,7 +622,7 @@ function createHandlers({
     const data = store.load();
     return guarded(async () => {
       if (!gameHas(data, source)) return { error: 'UNKNOWN' };
-      return withFollowed(await creators.search(source, query, data.settings, fetchFn), data);
+      return withFollowed(await creators.search(source, query, data.settings, fetchFn, gameOfList(data, data.activeList)), data);
     });
   }
 
@@ -587,7 +639,7 @@ function createHandlers({
       if (data.creators.some((c) => c.id === id)) return { data: sortedCopy(data) };
       const iconUrl = typeof input.iconUrl === 'string' && input.iconUrl.startsWith('https://') ? input.iconUrl : null;
       const fresh = { id, game, source, creatorId: String(creatorId), name, iconUrl, projects: [], checkedAt: null, error: null };
-      const [looked] = await creators.refresh([fresh], data.settings, fetchFn, now());
+      const [looked] = await creators.refresh([fresh], data.settings, fetchFn, now(), data.games);
       if (looked.error) return { error: looked.error };
       const saved = await withLock(async () => {
         const latest = store.load();
@@ -770,7 +822,7 @@ function createHandlers({
   }
 
   return {
-    getState, setGame, importWorkshop, exportBackup, importBackup, findCreators, searchCreators, followCreator, unfollowCreator, search, addEntry, addMany, removeEntry, removeMany, refreshAll, saveSettings, updateEntry, markSeen, openUrl, buildCsv,
+    getState, setGame, findGames, addGame, removeGame, importWorkshop, exportBackup, importBackup, findCreators, searchCreators, followCreator, unfollowCreator, search, addEntry, addMany, removeEntry, removeMany, refreshAll, saveSettings, updateEntry, markSeen, openUrl, buildCsv,
     createList, deleteList, setActiveList, exportList, importList, importMods, installUpdate, installAll, restoreUpdate, prismImport, setPrismPath,
     getChangelog, getDependencies, getContents,
   };

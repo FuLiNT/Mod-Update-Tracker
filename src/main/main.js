@@ -12,7 +12,6 @@ const { createFetchWithTimeout } = require('./fetchWithTimeout');
 const { createRateLimitedFetch } = require('./rateLimit');
 const { hashJars } = require('./modsFolder');
 const { steamRoot, libraryFolders, workshopIds } = require('./steamLocal');
-const { APPS } = require('./sources/steam');
 const { gameOfList } = require('../shared/games');
 const { t } = require('../shared/i18n');
 const { loadWindowState, saveWindowState } = require('./windowState');
@@ -236,7 +235,7 @@ function start() {
     const data = await handlers.getState();
     const root = steamRoot();
     if (!root) return { error: 'NO_STEAM' };
-    return handlers.importWorkshop(workshopIds(APPS[gameOfList(data, data.activeList).id], libraryFolders(root)));
+    return handlers.importWorkshop(workshopIds(gameOfList(data, data.activeList).steamAppId, libraryFolders(root)));
   });
 
   ipcMain.handle(CHANNELS.exportBackup, async () => saveTo('mod-tracker-backup.json', 'json', await handlers.exportBackup()));
@@ -248,6 +247,9 @@ function start() {
     if (fs.statSync(filePaths[0]).size > MAX_BACKUP_BYTES) return { error: 'BAD_FILE' };
     return handlers.importBackup(fs.readFileSync(filePaths[0], 'utf8'));
   });
+  ipcMain.handle(CHANNELS.findGames, (_event, query) => handlers.findGames(query));
+  ipcMain.handle(CHANNELS.addGame, (_event, game) => handlers.addGame(game));
+  ipcMain.handle(CHANNELS.removeGame, (_event, id) => handlers.removeGame(id));
   ipcMain.handle(CHANNELS.findCreators, (_event, ...args) => handlers.findCreators(...args));
   ipcMain.handle(CHANNELS.searchCreators, (_event, ...args) => handlers.searchCreators(...args));
   ipcMain.handle(CHANNELS.followCreator, (_event, ...args) => handlers.followCreator(...args));
