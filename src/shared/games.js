@@ -9,19 +9,27 @@
     { id: 'zomboid', home: 'zomboid', name: 'Project Zomboid', sources: ['steam'], steamAppId: 108600 },
   ]);
   const MAX_ADDED = 30;
-  const PREFIX = { steam: 'steam', curseforge: 'cf' };
-  const REF_KEY = { steam: 'steamAppId', curseforge: 'curseforgeId' };
+  const PREFIX = { steam: 'steam', curseforge: 'cf', thunderstore: 'ts' };
+  const REF_KEY = { steam: 'steamAppId', curseforge: 'curseforgeId', thunderstore: 'community' };
+
+  // Steam and CurseForge number their games; Thunderstore names them ("valheim").
+  function cleanRef(source, ref) {
+    if (source === 'thunderstore') return typeof ref === 'string' && /^[a-z0-9-]{1,37}$/.test(ref) ? ref : null;
+    const id = Number(ref);
+    return Number.isInteger(id) && id > 0 && id <= 1e10 ? id : null;
+  }
 
   /**
    * An added game from its parts, or null when they are unusable or name a built-in one.
-   * @param {string} source 'steam' | 'curseforge'
-   * @param {number|string} ref the Steam app id or CurseForge game id
+   * @param {string} source 'steam' | 'curseforge' | 'thunderstore'
+   * @param {number|string} ref the Steam app id, CurseForge game id or Thunderstore community
    * @param {string} name
    */
   function makeGame(source, ref, name) {
-    const id = Number(ref);
     const title = typeof name === 'string' ? name.trim().slice(0, 60) : '';
-    if (!Object.prototype.hasOwnProperty.call(PREFIX, source) || !Number.isInteger(id) || id <= 0 || id > 1e10 || !title) return null;
+    if (!Object.prototype.hasOwnProperty.call(PREFIX, source) || !title) return null;
+    const id = cleanRef(source, ref);
+    if (id === null) return null;
     if (GAMES.some((g) => g[REF_KEY[source]] === id)) return null;
     const key = `${PREFIX[source]}-${id}`;
     return { id: key, home: key, name: title, sources: [source], [REF_KEY[source]]: id };

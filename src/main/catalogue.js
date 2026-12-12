@@ -2,6 +2,7 @@
 
 // Finding games to add: Steam games that have a Workshop, and CurseForge's games.
 const steam = require('./sources/steam');
+const thunderstore = require('./sources/thunderstore');
 const { makeError, codeForStatus } = require('./sources/errors');
 
 const STORE = 'https://store.steampowered.com/api';
@@ -85,6 +86,18 @@ async function searchCurseForge(text, apiKey, fetchFn) {
   return games.slice(0, 10);
 }
 
+// Games on Thunderstore: by name, or from any thunderstore.io/c/<game> link.
+async function searchThunderstore(text, fetchFn) {
+  const link = text.match(/thunderstore\.io\/c\/([a-z0-9-]+)/i);
+  const needle = (link ? link[1] : text).toLowerCase();
+  if (needle.length < 2) return [];
+  const communities = await thunderstore.getCommunities(fetchFn);
+  return communities
+    .filter((c) => (link ? c.identifier === needle : String(c.name).toLowerCase().includes(needle)))
+    .slice(0, 10)
+    .map((c) => found('thunderstore', c.identifier, c.name, null));
+}
+
 /**
  * Games matching a name or link. One source failing does not hide the other; the error is
  * thrown only when nothing was found.
@@ -93,7 +106,12 @@ async function findGames(query, settings, fetchFn) {
   const text = String(query || '').trim().slice(0, 200);
   if (!text) return [];
   const key = String((settings && settings.curseforgeApiKey) || '').trim();
-  const searches = [searchSteam(text, fetchFn), ...(key && !/^https?:|steam/i.test(text) ? [searchCurseForge(text, key, fetchFn)] : [])];
+  const isLink = /^https?:|steam|thunderstore\.io/i.test(text);
+  const searches = /thunderstore\.io/i.test(text) ? [searchThunderstore(text, fetchFn)] : [
+    searchSteam(text, fetchFn),
+    ...(isLink ? [] : [searchThunderstore(text, fetchFn)]),
+    ...(key && !isLink ? [searchCurseForge(text, key, fetchFn)] : []),
+  ];
   const results = await Promise.allSettled(searches);
   const games = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
   const failed = results.find((r) => r.status === 'rejected');

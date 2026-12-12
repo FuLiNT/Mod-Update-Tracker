@@ -18,7 +18,8 @@ Themes: follow Windows, dark, light, black, midnight and sepia. The window remem
 ## Adding games
 
 Minecraft, Terraria and Project Zomboid are built in. "Add game" finds any Steam game that has a
-Workshop (by name, store link or Workshop link) and, with a CurseForge key, CurseForge's games. Each
+Workshop (by name, store link or Workshop link), any game on Thunderstore (no key needed) and, with a
+CurseForge key, CurseForge's games. Each
 added game gets its own tab, lists and creators. Installing mods stays a Minecraft feature.
 
 ## Following creators

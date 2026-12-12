@@ -9,12 +9,13 @@ const curseforge = require('./sources/curseforge');
 const steam = require('./sources/steam');
 const { MAX_ADDED, makeGame, cleanGames, allGames, gameById, gameOfList } = require('../shared/games');
 const catalogue = require('./catalogue');
+const thunderstore = require('./sources/thunderstore');
 const updater = require('./updater');
 const prismTools = require('./prism');
 const creators = require('./creators');
 const { availableUpdate } = require('../shared/insights');
 
-const SOURCES = new Set(['modrinth', 'curseforge', 'steam']);
+const SOURCES = new Set(['modrinth', 'curseforge', 'steam', 'thunderstore']);
 const LANGUAGES = new Set(['en', 'tr']);
 const SORTS = new Set(['relevance', 'downloads', 'popular', 'updated']);
 // Both APIs reject very deep paging; stay well inside their limits.
@@ -39,8 +40,8 @@ const LOOK_CHOICES = {
 const BACKUP_FORMAT = 'mod-update-tracker/backup';
 const MAX_BACKUP_ENTRIES = 5000;
 const NOTE_LIMIT = 1000;
-const CREATOR_ID = { modrinth: /^\w{1,64}$/, curseforge: /^\d{1,12}$/, steam: /^\d{17}$/ };
-const EXTERNAL_HOSTS = new Set(['modrinth.com', 'www.modrinth.com', 'curseforge.com', 'www.curseforge.com', 'steamcommunity.com']);
+const CREATOR_ID = { modrinth: /^\w{1,64}$/, curseforge: /^\d{1,12}$/, steam: /^\d{17}$/, thunderstore: /^\w{1,128}$/ };
+const EXTERNAL_HOSTS = new Set(['thunderstore.io', 'modrinth.com', 'www.modrinth.com', 'curseforge.com', 'www.curseforge.com', 'steamcommunity.com']);
 
 /**
  * Only https links to the supported sites may be opened in the system browser.
@@ -152,10 +153,12 @@ function createHandlers({
     const data = store.load();
     const { settings } = data;
     const game = gameOfList(data, data.activeList);
-    if (source === 'steam' && !game.sources.includes('steam')) return { error: 'UNKNOWN' };
+    if ((source === 'steam' || source === 'thunderstore') && !game.sources.includes(source)) return { error: 'UNKNOWN' };
     try {
       const safeLimit = PAGE_SIZES.has(limit) ? limit : 20;
-      const results = source === 'steam'
+      const results = source === 'thunderstore'
+        ? await thunderstore.search(query, safeKind, game.community, fetchFn, safeSort, safeOffset, safeLimit)
+        : source === 'steam'
         ? await searchSteam(query, safeKind, game, settings, safeSort, safeOffset, safeLimit)
         : await sources.search(source, query, safeKind, settings, fetchFn, safeSort, safeOffset, safeLimit, game.curseforgeId);
       return { results };

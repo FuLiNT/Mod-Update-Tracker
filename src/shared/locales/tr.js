@@ -260,7 +260,7 @@ const tr = {
   'palette.kind.mod': 'Mod',
   'addGame.title': 'Oyun ekle',
   'addGame.placeholder': 'Oyun adı ya da Steam mağaza / Workshop linki...',
-  'addGame.help': 'Workshop\'u olan Steam oyunları her zaman eklenebilir. CurseForge oyunları, Ayarlar\'da CurseForge anahtarı varsa listelenir.',
+  'addGame.help': 'Workshop\'u olan Steam oyunları ve Thunderstore oyunları her zaman eklenebilir. CurseForge oyunları, Ayarlar\'da CurseForge anahtarı varsa listelenir.',
   'addGame.searching': 'Aranıyor...',
   'addGame.none': 'Mod desteği olan oyun bulunamadı.',
   'addGame.add': 'Ekle',
@@ -273,6 +273,7 @@ const tr = {
   'cf.filter.allVersions': 'Tüm oyun sürümleri',
   'cf.filter.version': 'Oyun sürümü',
   'cf.empty.list': 'Henüz bir şey takip etmiyorsun. Mod eklemek için ara.',
+  'creator.placeholder.thunderstore': 'Takım adı, Thunderstore\'daki gibi birebir',
 };
 
 if (typeof module !== 'undefined' && module.exports) {

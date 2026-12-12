@@ -8,7 +8,7 @@
   } = globalThis.ModTrackerInsights;
 
   const { gameOfList, allGames } = globalThis.games;
-  const SOURCE_NAMES = { modrinth: 'Modrinth', curseforge: 'CurseForge', steam: 'Steam Workshop' };
+  const SOURCE_NAMES = { modrinth: 'Modrinth', curseforge: 'CurseForge', steam: 'Steam Workshop', thunderstore: 'Thunderstore' };
   const SORT_KEYS = ['name', 'lastUpdate', 'version', 'minecraft', 'downloads'];
   const LOADERS = [['forge', 'Forge'], ['fabric', 'Fabric'], ['neoforge', 'NeoForge'], ['quilt', 'Quilt']];
   // Results per request; a shorter page means the end was reached.
@@ -155,10 +155,11 @@
   const onSteam = () => game().sources.includes('steam');
   const notMinecraft = () => game().id !== 'minecraft';
   // A CurseForge game other than Minecraft: mods only, no loaders or modpacks.
-  const otherCurseForge = () => notMinecraft() && !onSteam();
+  const otherCurseForge = () => notMinecraft() && game().sources.includes('curseforge');
+  const onThunderstore = () => game().sources.includes('thunderstore');
   // Elsewhere a `steam.<key>` or `cf.<key>` text, when there is one, replaces the Minecraft wording.
   const t = (key, params) => {
-    const prefix = onSteam() ? 'steam' : otherCurseForge() ? 'cf' : null;
+    const prefix = onSteam() ? 'steam' : notMinecraft() ? 'cf' : null;
     if (prefix) {
       const own = translate(lang(), `${prefix}.${key}`, params);
       if (own !== `${prefix}.${key}`) return own;
@@ -166,7 +167,8 @@
     return translate(lang(), key, params);
   };
   // Steam mods have no version names, so that column is left out.
-  const sortKeys = () => SORT_KEYS.filter((key) => key !== 'version' || !onSteam());
+  // Thunderstore mods name no game versions, so that column goes too.
+  const sortKeys = () => SORT_KEYS.filter((key) => (key !== 'version' || !onSteam()) && (key !== 'minecraft' || !onThunderstore()));
 
   function h(tag, className, text) {
     const node = document.createElement(tag);
@@ -312,7 +314,9 @@
     el.gameTabs.textContent = '';
     for (const g of games) {
       const active = g.id === game().id;
-      const btn = h('button', active ? 'tab active' : 'tab', g.name);
+      // The same game can be added from two places; those say which is which.
+      const twin = games.some((o) => o !== g && o.name === g.name);
+      const btn = h('button', active ? 'tab active' : 'tab', twin ? `${g.name} · ${SOURCE_NAMES[g.sources[0]]}` : g.name);
       btn.type = 'button';
       btn.dataset.game = g.id;
       btn.setAttribute('aria-pressed', String(active));
@@ -400,6 +404,7 @@
     if (!game().sources.includes(el.sourceSelect.value)) el.sourceSelect.value = game().sources[0];
     el.sourceSelect.hidden = game().sources.length === 1;
     el.loaderSelect.hidden = notMinecraft();
+    el.versionSelect.hidden = onThunderstore();
     el.kindSelect.options[1].hidden = otherCurseForge();
     el.kindSelect.options[1].disabled = otherCurseForge();
     if (otherCurseForge()) el.kindSelect.value = 'mod';
@@ -453,7 +458,7 @@
     el.newListName.placeholder = t('list.name');
     el.deleteListBtn.textContent = t('list.delete');
     el.importModsBtn.textContent = t('action.importMods');
-    el.importModsBtn.hidden = otherCurseForge();
+    el.importModsBtn.hidden = otherCurseForge() || onThunderstore();
     el.importListBtn.textContent = t('action.importList');
     el.exportListBtn.textContent = t('action.exportList');
     el.markSeenBtn.textContent = t('action.markAllSeen');
@@ -817,7 +822,7 @@
     }
     if (!onSteam()) tr.appendChild(versionTd);
     if (release) {
-      tr.appendChild(minecraftCell(release));
+      if (!onThunderstore()) tr.appendChild(minecraftCell(release));
     } else {
       tr.appendChild(h('td'));
     }
@@ -1000,7 +1005,7 @@
     const counts = channelCounts(rows.map((r) => r.release).filter(Boolean));
     const parts = [t('stats.tracked', { count: total })];
     if (rows.length !== total) parts.push(t('stats.shown', { count: rows.length }));
-    for (const channel of onSteam() ? [] : ['release', 'beta', 'alpha']) {
+    for (const channel of onSteam() || onThunderstore() ? [] : ['release', 'beta', 'alpha']) {
       parts.push(`${t(`channel.${channel}`)}: ${counts[channel]}`);
     }
     el.stats.textContent = total === 0 ? '' : parts.join(' · ');
@@ -1453,7 +1458,7 @@
     if (id === game().id) return Promise.resolve();
     resetForGame();
     showStatus('');
-    if (id !== 'minecraft' && state.sort.key === 'version') state.sort = { key: 'lastUpdate', dir: -1 };
+    if (id !== 'minecraft' && (state.sort.key === 'version' || state.sort.key === 'minecraft')) state.sort = { key: 'lastUpdate', dir: -1 };
     return runListAction(() => window.api.setGame(id));
   }
 

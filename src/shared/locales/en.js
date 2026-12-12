@@ -260,7 +260,7 @@ const en = {
   'palette.kind.mod': 'Mod',
   'addGame.title': 'Add game',
   'addGame.placeholder': 'Game name, or a Steam store / Workshop link...',
-  'addGame.help': 'Steam games with a Workshop can always be added. CurseForge games also show up when a CurseForge key is set in Settings.',
+  'addGame.help': 'Steam games with a Workshop and Thunderstore games can always be added. CurseForge games also show up when a CurseForge key is set in Settings.',
   'addGame.searching': 'Searching...',
   'addGame.none': 'No game with mod support found.',
   'addGame.add': 'Add',
@@ -273,6 +273,7 @@ const en = {
   'cf.filter.allVersions': 'All game versions',
   'cf.filter.version': 'Game version',
   'cf.empty.list': 'You are not tracking anything yet. Search to add a mod.',
+  'creator.placeholder.thunderstore': 'Team name, exactly as on Thunderstore',
 };
 
 if (typeof module !== 'undefined' && module.exports) {
