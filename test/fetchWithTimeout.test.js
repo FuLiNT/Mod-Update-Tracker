@@ -4,6 +4,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createFetchWithTimeout } = require('../src/main/fetchWithTimeout');
 
+// The abort timer does not keep Node running, and a stalled fake holds nothing open either.
+// The app always has something running; a test has to hold the process itself.
+function keepAlive(t) {
+  const hold = setTimeout(() => {}, 10000);
+  t.after(() => clearTimeout(hold));
+}
+
 test('passes an AbortSignal and preserves init fields', async () => {
   let seen;
   const fake = async (url, init) => {
@@ -24,7 +31,8 @@ test('works without init', async () => {
   assert.ok(seen.signal instanceof AbortSignal);
 });
 
-test('rejects with TimeoutError when the request stalls', async () => {
+test('rejects with TimeoutError when the request stalls', async (t) => {
+  keepAlive(t);
   const stalled = (url, init) => new Promise((resolve, reject) => {
     init.signal.addEventListener('abort', () => reject(init.signal.reason));
   });
@@ -32,7 +40,8 @@ test('rejects with TimeoutError when the request stalls', async () => {
   await assert.rejects(f('https://x.test/a'), { name: 'TimeoutError' });
 });
 
-test('caller signal abort also rejects', async () => {
+test('caller signal abort also rejects', async (t) => {
+  keepAlive(t);
   const stalled = (url, init) => new Promise((resolve, reject) => {
     init.signal.addEventListener('abort', () => reject(init.signal.reason));
   });
