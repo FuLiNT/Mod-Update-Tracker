@@ -260,7 +260,7 @@ const tr = {
   'palette.kind.mod': 'Mod',
   'addGame.title': 'Oyun ekle',
   'addGame.placeholder': 'Oyun adı ya da Steam mağaza / Workshop linki...',
-  'addGame.help': 'Workshop\'u olan Steam oyunları ve Thunderstore oyunları her zaman eklenebilir. CurseForge oyunları, Ayarlar\'da CurseForge anahtarı varsa listelenir.',
+  'addGame.help': 'Oyun adını yaz ya da link yapıştır. CurseForge ve mod.io oyunları, anahtarları Ayarlar\'a girilince listelenir.',
   'addGame.searching': 'Aranıyor...',
   'addGame.none': 'Mod desteği olan oyun bulunamadı.',
   'addGame.add': 'Ekle',

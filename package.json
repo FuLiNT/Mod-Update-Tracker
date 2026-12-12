@@ -1,10 +1,21 @@
 {
   "name": "mod-update-tracker",
   "version": "0.1.0",
-  "description": "Shows when tracked Minecraft mods were last updated.",
+  "description": "Shows when the mods, modpacks and plugins you follow were last updated.",
+  "author": "FuLiNT",
+  "keywords": [
+    "mods",
+    "minecraft",
+    "steam-workshop",
+    "modrinth",
+    "curseforge",
+    "thunderstore",
+    "nexus-mods",
+    "electron"
+  ],
   "main": "src/main/main.js",
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test",
     "start": "electron .",
     "dist": "electron-builder --win portable"
   },

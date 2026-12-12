@@ -1,3 +1,6 @@
-node_modules
-dist
-.superpowers
+node_modules/
+dist/
+.superpowers/
+.claude/
+.env
+*.log

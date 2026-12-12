@@ -260,7 +260,7 @@ const en = {
   'palette.kind.mod': 'Mod',
   'addGame.title': 'Add game',
   'addGame.placeholder': 'Game name, or a Steam store / Workshop link...',
-  'addGame.help': 'Steam games with a Workshop and Thunderstore games can always be added. CurseForge games also show up when a CurseForge key is set in Settings.',
+  'addGame.help': 'Type a game name or paste a link. CurseForge and mod.io games also show up once their keys are set in Settings.',
   'addGame.searching': 'Searching...',
   'addGame.none': 'No game with mod support found.',
   'addGame.add': 'Add',
