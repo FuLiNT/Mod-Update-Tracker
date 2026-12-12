@@ -104,3 +104,16 @@ test('a backup carries added games', async () => {
   assert.ok(merged.lists.some((l) => l.id === 'steam-294100'));
   assert.deepEqual(merged.entries[0].lists, ['steam-294100']);
 });
+
+test('the game tabs keep the order they were dragged into', async () => {
+  const { orderGames, GAMES } = require('../src/shared/games');
+  assert.deepEqual(orderGames(GAMES, ['zomboid', 'minecraft']).map((x) => x.id), ['zomboid', 'minecraft', 'terraria']);
+  const os = require('node:os');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const store = require('../src/main/store').createStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mut-order-')), 'd.json'));
+  const handlers = require('../src/main/handlers').createHandlers({ store, fetchFn: async () => null, now: () => new Date() });
+  const data = await handlers.setGameOrder(['terraria', 'nope', 'terraria', 'minecraft']);
+  assert.deepEqual(data.gameOrder, ['terraria', 'minecraft']);
+  assert.deepEqual(store.load().gameOrder, ['terraria', 'minecraft']);
+});

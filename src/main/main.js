@@ -250,6 +250,7 @@ function start() {
   ipcMain.handle(CHANNELS.findGames, (_event, query) => handlers.findGames(query));
   ipcMain.handle(CHANNELS.addGame, (_event, game) => handlers.addGame(game));
   ipcMain.handle(CHANNELS.removeGame, (_event, id) => handlers.removeGame(id));
+  ipcMain.handle(CHANNELS.setGameOrder, (_event, ids) => handlers.setGameOrder(ids));
   ipcMain.handle(CHANNELS.findCreators, (_event, ...args) => handlers.findCreators(...args));
   ipcMain.handle(CHANNELS.searchCreators, (_event, ...args) => handlers.searchCreators(...args));
   ipcMain.handle(CHANNELS.followCreator, (_event, ...args) => handlers.followCreator(...args));

@@ -7,7 +7,7 @@
     releaseForVersion, collectVersions, channelCounts, supports, availableUpdate, compareVersions, shortVersion, isStale,
   } = globalThis.ModTrackerInsights;
 
-  const { gameOfList, allGames, sourcesOf } = globalThis.games;
+  const { gameOfList, allGames, sourcesOf, orderGames } = globalThis.games;
   const SOURCE_NAMES = {
     modrinth: 'Modrinth', curseforge: 'CurseForge', steam: 'Steam Workshop', thunderstore: 'Thunderstore',
     hangar: 'Hangar', spiget: 'SpigotMC', github: 'GitHub', factorio: 'Factorio', vintagestory: 'Vintage Story', nexus: 'Nexus Mods', modio: 'mod.io',
@@ -319,8 +319,48 @@
   }
 
   // One tab per game, built in and added, then the button that opens the panel.
+  // Holding a game tab and dragging it onto another moves it there.
+  let draggedGame = null;
+
+  async function moveGame(from, to) {
+    const ids = orderGames(allGames(state.data.games), state.data.gameOrder).map((g) => g.id);
+    const at = ids.indexOf(to);
+    if (from === to || at < 0 || !ids.includes(from)) return;
+    ids.splice(ids.indexOf(from), 1);
+    ids.splice(at, 0, from);
+    state.data = { ...state.data, gameOrder: ids };
+    renderGameTabs();
+    state.data = await window.api.setGameOrder(ids);
+  }
+
+  function draggable(btn, id) {
+    btn.draggable = true;
+    btn.title = t('games.dragHint');
+    btn.addEventListener('dragstart', (e) => {
+      draggedGame = id;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', id);
+      btn.classList.add('dragging');
+    });
+    btn.addEventListener('dragend', () => {
+      draggedGame = null;
+      btn.classList.remove('dragging');
+    });
+    btn.addEventListener('dragover', (e) => {
+      if (!draggedGame || draggedGame === id) return;
+      e.preventDefault();
+      btn.classList.add('drop-target');
+    });
+    btn.addEventListener('dragleave', () => btn.classList.remove('drop-target'));
+    btn.addEventListener('drop', (e) => {
+      e.preventDefault();
+      btn.classList.remove('drop-target');
+      if (draggedGame) moveGame(draggedGame, id);
+    });
+  }
+
   function renderGameTabs() {
-    const games = allGames(state.data.games);
+    const games = orderGames(allGames(state.data.games), state.data.gameOrder);
     el.gameTabs.textContent = '';
     for (const g of games) {
       const active = g.id === game().id;
@@ -331,6 +371,7 @@
       btn.dataset.game = g.id;
       btn.setAttribute('aria-pressed', String(active));
       btn.addEventListener('click', () => onGame(g.id));
+      draggable(btn, g.id);
       el.gameTabs.appendChild(btn);
     }
     const add = h('button', 'add-game', `+ ${t('addGame.title')}`);

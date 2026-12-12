@@ -23,7 +23,7 @@ test('load on missing file returns defaults', () => {
     assert.deepEqual(store.load(), {
       settings: { language: 'en', curseforgeApiKey: '', steamApiKey: '', modioApiKey: '', modioApiPath: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true, ambient: true, glass: true, ageDots: true, charts: true, stagger: true, countUp: true, topButton: true, accent: 'game', toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal' },
       lists: [{ id: 'main', name: '', game: 'minecraft' }, { id: 'terraria', name: '', game: 'terraria' }, { id: 'zomboid', name: '', game: 'zomboid' }],
-      games: [], lastList: {},
+      games: [], gameOrder: [], lastList: {},
       activeList: 'main',
       entries: [],
       creators: [],
@@ -44,7 +44,7 @@ test('save then load round-trips', () => {
     const data = {
       settings: { language: 'tr', curseforgeApiKey: 'k', steamApiKey: 's', modioApiKey: 'm', modioApiPath: '', theme: 'light', autoRefresh: false, background: true, checkHours: 3, startWithWindows: true, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true, ambient: true, glass: true, ageDots: true, charts: true, stagger: true, countUp: true, topButton: true, accent: 'game', toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal' },
       lists: [{ id: 'main', name: '', game: 'minecraft' }, { id: 'terraria', name: '', game: 'terraria' }, { id: 'zomboid', name: '', game: 'zomboid' }, { id: 'list-1', name: 'Server', game: 'minecraft' }],
-      games: [], lastList: { minecraft: 'list-1' },
+      games: [], gameOrder: [], lastList: { minecraft: 'list-1' },
       activeList: 'list-1',
       entries: [{ id: 'a', history: [], stats: null, url: null, isNew: true, note: 'n', installs: {}, compat: [], lists: ['list-1'] }],
       creators: [],
@@ -85,7 +85,7 @@ test('missing nested fields are filled from defaults', () => {
     assert.deepEqual(store.load(), {
       settings: { language: 'en', curseforgeApiKey: '', steamApiKey: '', modioApiKey: '', modioApiPath: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true, ambient: true, glass: true, ageDots: true, charts: true, stagger: true, countUp: true, topButton: true, accent: 'game', toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal' },
       lists: [{ id: 'main', name: '', game: 'minecraft' }, { id: 'terraria', name: '', game: 'terraria' }, { id: 'zomboid', name: '', game: 'zomboid' }],
-      games: [], lastList: {},
+      games: [], gameOrder: [], lastList: {},
       activeList: 'main',
       entries: [{ id: 'x', history: [], stats: null, url: null, isNew: false, note: '', installs: {}, compat: [], lists: ['main'] }],
       creators: [],

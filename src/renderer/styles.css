@@ -554,3 +554,7 @@ tr.found td { background: color-mix(in srgb, var(--accent) 28%, transparent); }
 #addgame-panel form { display: flex; gap: 8px; }
 #addgame-panel .grow { flex: 1; min-width: 0; }
 #addgame-panel p { margin: 8px 0 0; }
+
+/* Reordering the game tabs. */
+#game-tabs .tab.dragging { opacity: 0.4; }
+#game-tabs .tab.drop-target { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }

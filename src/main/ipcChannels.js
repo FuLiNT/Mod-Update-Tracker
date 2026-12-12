@@ -32,6 +32,7 @@ const CHANNELS = Object.freeze({
   findGames: 'tracker:findGames',
   addGame: 'tracker:addGame',
   removeGame: 'tracker:removeGame',
+  setGameOrder: 'tracker:setGameOrder',
   exportBackup: 'tracker:exportBackup',
   importBackup: 'tracker:importBackup',
   findCreators: 'tracker:findCreators',

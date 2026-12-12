@@ -42,5 +42,6 @@ contextBridge.exposeInMainWorld('api', {
   findGames: (query) => ipcRenderer.invoke('tracker:findGames', query),
   addGame: (game) => ipcRenderer.invoke('tracker:addGame', game),
   removeGame: (id) => ipcRenderer.invoke('tracker:removeGame', id),
+  setGameOrder: (ids) => ipcRenderer.invoke('tracker:setGameOrder', ids),
   onChanged: (callback) => ipcRenderer.on('tracker:changed', () => callback()),
 });

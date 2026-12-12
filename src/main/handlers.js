@@ -366,6 +366,16 @@ function createHandlers({
   }
 
   // Takes the game's lists, the entries that were only in them and its creators along.
+  // The order of the game tabs, as the user dragged them.
+  function setGameOrder(ids) {
+    return withLock(async () => {
+      const data = store.load();
+      const known = new Set(allGames(data.games).map((g) => g.id));
+      const gameOrder = [...new Set(Array.isArray(ids) ? ids : [])].filter((id) => known.has(id));
+      return finish({ ...data, gameOrder });
+    });
+  }
+
   function removeGame(id) {
     return withLock(async () => {
       const data = store.load();
@@ -834,7 +844,7 @@ function createHandlers({
   }
 
   return {
-    getState, setGame, findGames, addGame, removeGame, importWorkshop, exportBackup, importBackup, findCreators, searchCreators, followCreator, unfollowCreator, search, addEntry, addMany, removeEntry, removeMany, refreshAll, saveSettings, updateEntry, markSeen, openUrl, buildCsv,
+    getState, setGame, findGames, addGame, removeGame, setGameOrder, importWorkshop, exportBackup, importBackup, findCreators, searchCreators, followCreator, unfollowCreator, search, addEntry, addMany, removeEntry, removeMany, refreshAll, saveSettings, updateEntry, markSeen, openUrl, buildCsv,
     createList, deleteList, setActiveList, exportList, importList, importMods, installUpdate, installAll, restoreUpdate, prismImport, setPrismPath,
     getChangelog, getDependencies, getContents,
   };

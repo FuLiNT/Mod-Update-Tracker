@@ -60,7 +60,16 @@
   const sourcesOf = (game) => [...game.sources, 'github'];
   const gameById = (id, added) => allGames(added).find((g) => g.id === id) || GAMES[0];
   const gameOfList = (data, listId) => gameById((data.lists.find((l) => l.id === listId) || {}).game, data.games);
-  const api = { GAMES, MAX_ADDED, makeGame, cleanGames, allGames, sourcesOf, gameById, gameOfList };
+
+  // Games in the user's order; ones it does not name keep their place at the end.
+  function orderGames(games, order) {
+    const rank = (g) => {
+      const i = (order || []).indexOf(g.id);
+      return i < 0 ? Infinity : i;
+    };
+    return [...games].sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b)));
+  }
+  const api = { GAMES, MAX_ADDED, makeGame, cleanGames, allGames, sourcesOf, gameById, gameOfList, orderGames };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.games = api;

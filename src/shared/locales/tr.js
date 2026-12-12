@@ -285,6 +285,7 @@ const tr = {
   'settings.modioPath': 'mod.io API adresi (isteğe bağlı)',
   'settings.modioHelp': 'Ücretsiz anahtarı mod.io/me/access adresinden al. O sayfa kendi API adresini gösteriyorsa (https://u-….modapi.io/v1) buraya yapıştır.',
   'error.NO_MODIO_KEY': 'Bunun için mod.io API anahtarı gerekiyor. Ayarlar\'dan ekle.',
+  'games.dragHint': 'Sıralamak için basılı tutup sürükle',
 };
 
 if (typeof module !== 'undefined' && module.exports) {

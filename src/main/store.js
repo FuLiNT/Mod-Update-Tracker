@@ -13,7 +13,7 @@ function defaultData() {
     settings: {
       language: 'en', curseforgeApiKey: '', steamApiKey: '', modioApiKey: '', modioApiPath: '', theme: 'dark', autoRefresh: true, background: false, checkHours: 6, startWithWindows: false, prismPath: '', searchMode: 'scroll', tableSort: 'lastUpdate', layout: 'table', effects: true, ambient: true, glass: true, ageDots: true, charts: true, stagger: true, countUp: true, topButton: true, accent: 'game', toasts: true, progress: true, density: 'comfortable', textSize: 'normal', corners: 'normal',
     },
-    lists: homeLists(), games: [],
+    lists: homeLists(), games: [], gameOrder: [],
     activeList: 'main',
     lastList: {},
     entries: [],
@@ -67,6 +67,7 @@ function mergeWithDefaults(loaded) {
     games,
     activeList: lists.some((l) => l.id === loaded.activeList) ? loaded.activeList : 'main',
     lastList: loaded.lastList && typeof loaded.lastList === 'object' ? loaded.lastList : {},
+    gameOrder: (Array.isArray(loaded.gameOrder) ? loaded.gameOrder : []).filter((id) => typeof id === 'string'),
     entries: Array.isArray(loaded.entries) ? loaded.entries.map(normalizeEntry) : defaults.entries,
     creators: Array.isArray(loaded.creators)
       ? loaded.creators.filter((c) => c && typeof c.id === 'string').map((c) => ({ ...c, projects: Array.isArray(c.projects) ? c.projects : [] }))

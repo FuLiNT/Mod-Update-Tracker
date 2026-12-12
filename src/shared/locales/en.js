@@ -285,6 +285,7 @@ const en = {
   'settings.modioPath': 'mod.io API address (optional)',
   'settings.modioHelp': 'Create a free key at mod.io/me/access. If that page shows its own API address (https://u-….modapi.io/v1), paste it here.',
   'error.NO_MODIO_KEY': 'This needs a mod.io API key. Add it in Settings.',
+  'games.dragHint': 'Drag to change the order',
 };
 
 if (typeof module !== 'undefined' && module.exports) {
